@@ -4,8 +4,42 @@ const MIN_VIDEO = 516000, MIN_AUDIO = 64000;
 // Bitmap pixels stay in memory. Timeline edits only move the image key and
 // normalized layout, shared by the interactive overlay, preview and encoder.
 const stickerAssets=new Map();
-function stickerBox(s,time,length,width,height){
-  const image=stickerAssets.get(s.Image).bitmap;
+function animationPeriod(s){
+  const p=s.Motion;
+  if(s.Ease==='blink')return p.FadeIn+p.Visible+p.FadeOut+p.Hidden;
+  const beat=p.Rise+p.Fall;
+  return (p.Double?2*beat+p.Gap:beat)+p.Rest
+}
+// Use the output clock, including on seek. Snap tiny rounding errors at
+// cycle boundaries so an on/off transition lands on the intended frame.
+function animationPhase(s,elapsed){
+  const period=animationPeriod(s);
+  if(elapsed< -1e-9||period<=0)return -1;
+  const cycle=Math.floor((elapsed+1e-9)/period);
+  if(s.Motion.Cycles>0&&cycle>=s.Motion.Cycles)return -1;
+  return Math.max(0,elapsed-cycle*period)
+}
+function animationLevel(s,elapsed){
+  const p=s.Motion;
+  let phase=animationPhase(s,elapsed);
+  if(phase<0)return 0;
+  if(s.Ease==='blink'){
+    if(phase+1e-9<p.FadeIn)return phase/p.FadeIn;
+    phase-=p.FadeIn+p.Visible;
+    if(phase< -1e-9)return 1;
+    return phase+1e-9<p.FadeOut?1-Math.max(0,phase)/p.FadeOut:0
+  }
+  const beat=p.Rise+p.Fall;
+  if(p.Double&&phase>=beat+p.Gap)phase-=beat+p.Gap;
+  if(phase>=beat)return 0;
+  const t=phase<p.Rise?phase/p.Rise:(beat-phase)/p.Fall;
+  return t*t*(3-2*t)
+}
+function stickerPercent(s,time,length){
+  if(s.Ease==='blink')return s.Size;
+  if(s.Ease==='heartbeat'&&s.Motion){
+    return s.To+(s.Size-s.To)*animationLevel(s,time-s.Delay)
+  }
   // Reach the final size on a visible frame even for a clip shortened by retiming.
   const last=Math.max(0,(Math.round(length*FPS)-1)/FPS);
   const delay=Math.min(s.Delay,Math.max(0,last-1/FPS));
@@ -17,15 +51,22 @@ function stickerBox(s,time,length,width,height){
     case 'out': t=1-(1-t)**2;break;
     case 'smooth': t=t*t*(3-2*t);break
   }
-  const scale=Math.min(width/image.width,height/image.height)/100;
-  const size=(s.Size+(s.To-s.Size)*t)*scale;
+  return s.Size+(s.To-s.Size)*t
+}
+function stickerBox(s,time,length,width,height,percent=stickerPercent(s,time,length)){
+  const image=stickerAssets.get(s.Image).bitmap;
+  const size=percent*Math.min(width/image.width,height/image.height)/100;
   const w=image.width*size,h=image.height*size;
   return {x:s.X*width-w/2,y:s.Y*height-h/2,w,h}
 }
 function paintStickers(ctx,stickers,time,length){
   for(const s of stickers){
     const {x,y,w,h}=stickerBox(s,time,length,ctx.canvas.width,ctx.canvas.height);
-    if(w>0&&h>0)ctx.drawImage(stickerAssets.get(s.Image).bitmap,x,y,w,h)
+    const opacity=s.Ease==='blink'?animationLevel(s,time-s.Delay):1;
+    if(!w||!h||!opacity)continue;
+    ctx.save();ctx.globalAlpha=opacity;
+    ctx.drawImage(stickerAssets.get(s.Image).bitmap,x,y,w,h);
+    ctx.restore()
   }
 }
 function mediaInput(file) {

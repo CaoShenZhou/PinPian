@@ -1,4 +1,33 @@
 let studio=null,stickerKey=0;
+const motionDefaults={Visible:.6,Hidden:.4,FadeIn:0,FadeOut:0,Rise:.1,Fall:.2,Gap:.06,Rest:.34,Double:true,Cycles:0};
+const motionKeys=['Visible','Hidden','FadeIn','FadeOut','Rise','Fall','Gap','Rest','Cycles'];
+function drawMotion(s){
+  const p=s.Motion,period=animationPeriod(s),elapsed=studio.time-s.Delay,blink=s.Ease==='blink';
+  const ctx=el('pulseCurve').getContext('2d'),{width:w,height:h}=ctx.canvas;
+  ctx.clearRect(0,0,w,h);
+  const y=t=>h-10-(h-20)*animationLevel(s,t);
+  ctx.beginPath();ctx.moveTo(0,h-10);
+  for(let x=0;x<=w;x+=2)ctx.lineTo(x,y(Math.min(period-1e-8,x/w*period)));
+  ctx.lineWidth=4;ctx.strokeStyle=blink?'#77e6c2':'#ff98b0';ctx.stroke();
+  ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fillStyle=blink?'#77e6c21a':'#ff98b01a';ctx.fill();
+  const phase=animationPhase(s,elapsed);
+  if(phase>=0){
+    const x=phase/period*w;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);
+    ctx.strokeStyle='#f5c9d6';ctx.lineWidth=2;ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y(phase),7,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill()
+  }
+  el('pulseReadout').style.color=blink?'var(--mint)':'#ffacc1';
+  el('pulseReadout').textContent=blink?'不透明度 '+Math.round(animationLevel(s,elapsed)*100)+'%':
+    '当前尺寸 '+Math.round(stickerPercent(s,studio.time,studio.length))+'%';
+  el('pulseSummary').textContent='每轮 '+fixed(period)+' 秒 · '+(p.Cycles?p.Cycles+' 轮':'循环至片尾')
+}
+function editBounds(s){
+  const actual=stickerBox(s,studio.time,studio.length,layer.width,layer.height);
+  // Keep a draggable guide even at the invisible minimum of a pulse.
+  if(actual.w>=1||s.Ease!=='heartbeat')return actual;
+  return stickerBox(s,studio.time,studio.length,layer.width,layer.height,s.Size)
+}
 const stickerDialog=el('stickerDialog'),layer=el('stickerLayer');
 const selectedSticker=()=>studio?.draft[studio.index];
 function releaseUnusedStickers(){
@@ -20,8 +49,9 @@ function drawDraft(){
   const ctx=layer.getContext('2d'),s=selectedSticker();
   ctx.clearRect(0,0,layer.width,layer.height);
   paintStickers(ctx,studio.draft,studio.time,studio.length);
+  if(s)drawMotion(s);
   if(!s||studio.player.playing)return;
-  const {x,y,w,h}=stickerBox(s,studio.time,studio.length,layer.width,layer.height);
+  const {x,y,w,h}=editBounds(s);
   if(w<1||h<1)return;
   ctx.save();ctx.strokeStyle='#77e6c2';ctx.lineWidth=4;ctx.setLineDash([12,7]);
   ctx.strokeRect(x,y,w,h);ctx.restore()
@@ -53,7 +83,7 @@ function closeStudio(save){
 el('editStickers').onclick=()=>{
   if(!activePart()||el('editStickers').disabled||controller||studio)return;
   pausePreview();
-  const c=current(),p=activePart(),draft=(p.Stickers||[]).map(s=>({...s}));
+  const c=current(),p=activePart(),draft=(p.Stickers||[]).map(s=>({...s,Motion:{...motionDefaults,...s.Motion}}));
   // Preview the source without baked-in layers so edits are visible immediately.
   const cuts=previewCuts({Clips:[{...c,Segments:[{...p,Offset:0,Stickers:[]}]}]});
   try{
@@ -91,7 +121,7 @@ el('stickerSeek').oninput=e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&studio)pauseSticker()});
 
 function constrainSticker(s,x,y){
-  const {w,h}=stickerBox(s,0,studio.length,720,1280);
+  const {w,h}=stickerBox(s,0,studio.length,720,1280,s.Size);
   const left=w/1440,top=h/2560;
   s.X=Math.max(left,Math.min(1-left,x));s.Y=Math.max(top,Math.min(1-top,y))
 }
@@ -104,20 +134,38 @@ function refreshStickers(){
   });
   el('stickerControls').hidden=!s;
   if(s){
-    for(const option of el('stickerEase').options)option.selected=option.value===s.Ease;
+    for(const key of motionKeys)el('pulse'+key).value=s.Motion[key];
     el('stickerRaise').disabled=studio.index===studio.draft.length-1;
-    for(const key of ['Size','To','Delay','Duration'])el('sticker'+key).value=s[key];
-    el('stickerDelay').max=Math.max(0,Math.floor((Math.round(studio.length*FPS)-2)*100/FPS)/100);
+    for(const key of ['Size','To','Delay'])el('sticker'+key).value=s[key];
+    el('stickerDelay').max=600;
     refreshSizing()
   }else drawDraft()
 }
-function refreshSizing(){
-  const s=selectedSticker();
-  el('stickerTest').hidden=el('shrinkOptions').hidden=s.Ease==='static';
-  el('stickerTo').max=s.Size;
-  el('stickerTo').value=s.To;
-  el('stickerSizeValue').textContent=s.Size+'%';
-  el('stickerToValue').textContent=s.To+'%';
+function refreshSizing(editing=null){
+  const s=selectedSticker(),pulse=s.Ease==='heartbeat';
+  for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===s.Ease));
+  for(const button of document.querySelectorAll('[data-double]'))button.setAttribute('aria-pressed',String((button.dataset.double==='yes')===s.Motion.Double));
+  el('pulseOptions').hidden=el('smallField').hidden=!pulse;
+  el('blinkFields').hidden=pulse;
+  el('gapField').hidden=!s.Motion.Double;
+  el('stickerTest').textContent=pulse?'▶ 试播心跳':'▶ 试播显隐';
+  el('sizeLabel').textContent=pulse?'最大尺寸':'贴纸尺寸';
+  el('stickerHint').textContent=pulse?'0 轮表示循环至片尾。开始前和每轮停顿时保持最小尺寸。':
+    '0 轮表示循环至片尾。淡入、淡出均设为 0 秒可直接切换。开始前和结束后隐藏。';
+  const warning=el('pulseWarning'),remain=studio.length-s.Delay;
+  warning.textContent=remain<=0?'开始时间已超出片尾，请提前开始。':
+    pulse&&remain<s.Motion.Rise?'本段过短，贴纸来不及放大到最大尺寸。':
+    remain+1e-8<animationPeriod(s)*(s.Motion.Cycles||1)?'片段结束时会截断当前动画。':'';
+  warning.hidden=!warning.textContent;
+  if(pulse){
+    el('stickerTo').max=el('stickerToValue').max=s.Size-1;
+    s.To=Math.min(s.Size-1,s.To)
+  }
+  for(const key of ['Size','To']){
+    el('sticker'+key).value=s[key];
+    const numeric=el('sticker'+key+'Value');
+    if(numeric!==editing)numeric.value=s[key]
+  }
   constrainSticker(s,s.X,s.Y);
   drawDraft()
 }
@@ -125,7 +173,7 @@ function addSticker(bitmap,name){
   const id=++stickerKey;
   stickerAssets.set(id,{bitmap,name});
   const shift=(studio.draft.length%4)*.07;
-  const s={Image:id,X:.5+shift,Y:.5+shift,Size:38,To:16,Delay:0,Duration:Math.min(1,Math.floor(studio.length*100)/100),Ease:'out'};
+  const s={Image:id,X:.5+shift,Y:.5+shift,Size:38,To:24,Delay:0,Ease:'heartbeat',Motion:{...motionDefaults}};
   constrainSticker(s,s.X,s.Y);
   studio.draft.push(s);studio.index=studio.draft.length-1;
   el('stickerError').hidden=true;
@@ -180,30 +228,51 @@ el('stickerRaise').onclick=()=>{
 el('stickerCenter').onclick=()=>{
   pauseSticker();constrainSticker(selectedSticker(),.5,.5);drawDraft()
 };
-for(const key of ['Size','To','Ease','Delay','Duration']){
-  const input=el('sticker'+key);
-  const change=()=>{
-    const s=selectedSticker();
-    pauseSticker();
-    if(key==='Ease')s.Ease=input.value;
-    else if(key==='Delay'||key==='Duration'){
-      const max=key==='Delay'?Number(input.max):studio.length;
-      const value=input.value===''?s[key]:Number(input.value);
-      input.value=s[key]=Math.min(max,Math.max(Number(input.getAttribute('min')),value))
-    }else s[key]=Number(input.value);
-    s.To=Math.min(s.Size,s.To);
-    refreshSizing()
-  };
-  if(key==='Size'||key==='To'){
-    input.oninput=change;
-    input.onpointerdown=()=>{
-      const s=selectedSticker();
-      const endFrame=Math.min(studio.player.end-1,Math.ceil((s.Delay+s.Duration)*FPS));
-      seekSticker(key==='Size'?0:endFrame)
-    }
-  }
-  else input.onchange=change
+for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>{
+  const s=selectedSticker(),mode=button.dataset.mode;
+  if(mode===s.Ease)return;
+  pauseSticker();
+  s.Ease=mode;
+  refreshSizing();showSize('Size')
+};
+for(const button of document.querySelectorAll('[data-double]'))button.onclick=()=>{
+  selectedSticker().Motion.Double=button.dataset.double==='yes';
+  refreshSizing()
+};
+function showSize(key){
+  const s=selectedSticker();
+  const pulse=s.Ease==='heartbeat';
+  const at=key==='To'?0:s.Delay+(pulse?s.Motion.Rise:s.Motion.FadeIn);
+  seekSticker(Math.min(studio.player.end-1,Math.round(at*FPS)))
 }
+for(const key of ['Size','To']){
+  const slider=el('sticker'+key);
+  slider.oninput=()=>{selectedSticker()[key]=Number(slider.value);refreshSizing()};
+  slider.onpointerdown=()=>showSize(key);
+  slider.onkeydown=()=>showSize(key)
+}
+function bindNumber(id,key,isMotion=false){
+  const input=el(id);
+  const updateValue=commit=>{
+    const s=selectedSticker(),settings=isMotion?s.Motion:s;
+    const min=Number(input.getAttribute('min')),max=Number(input.max||input.getAttribute('max')||600);
+    let value=input.value===''?NaN:Number(input.value);
+    if(!commit&&(!Number.isFinite(value)||value<min||value>max))return;
+    // Typing the first digit of a larger maximum must not change the minimum.
+    if(!commit&&key==='Size'&&value<=s.To)return;
+    if(!Number.isFinite(value))value=settings[key];
+    if(['Size','To','Cycles'].includes(key))value=Math.round(value);
+    settings[key]=Math.max(min,Math.min(max,value));
+    if(commit)input.value=settings[key];
+    refreshSizing(commit?null:input)
+  };
+  input.oninput=()=>updateValue(false);
+  input.onchange=()=>updateValue(true);
+  if(key==='Size'||key==='To')input.onfocus=()=>showSize(key)
+}
+for(const key of ['Size','To'])bindNumber('sticker'+key+'Value',key);
+bindNumber('stickerDelay','Delay');
+for(const key of motionKeys)bindNumber('pulse'+key,key,true);
 function layerPoint(e){
   const r=layer.getBoundingClientRect();
   return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height}
@@ -213,7 +282,7 @@ layer.onpointerdown=e=>{
   pauseSticker();
   const point=layerPoint(e);
   for(let i=studio.draft.length-1;i>=0;i--){
-    const s=studio.draft[i],r=stickerBox(s,studio.time,studio.length,720,1280);
+    const s=studio.draft[i],r=editBounds(s);
     if(!r.w||point.x*720<r.x||point.x*720>r.x+r.w||point.y*1280<r.y||point.y*1280>r.y+r.h)continue;
     studio.index=i;studio.drag={id:e.pointerId,dx:s.X-point.x,dy:s.Y-point.y};
     layer.focus({preventScroll:true});layer.setPointerCapture(e.pointerId);refreshStickers();break

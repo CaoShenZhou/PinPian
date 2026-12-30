@@ -125,9 +125,23 @@ async function run(){
  ink.fillStyle='#ff00ff';ink.fillRect(0,0,100,100);ink.clearRect(0,0,30,30)
  stickerAssets.set(1,{bitmap:sticker,name:'test'})
  const layer={Image:1,X:.68,Y:.18,Size:40,To:0,Delay:.25,Duration:1,Ease:'linear'}
- const decorated=send({Op:'stickers',ID:1,Stickers:[layer]})
+ const Motion={Rise:.2,Fall:.2,Rest:.1,Gap:.1,Double:true,Cycles:0,Visible:.3,Hidden:.3,FadeIn:.2,FadeOut:.2}
+ const heart={...layer,X:.25,Y:.18,Size:32,To:8,Delay:0,Ease:'heartbeat',Motion}
+ const blink={...layer,X:.25,Y:.85,Size:18,To:8,Delay:0,Ease:'blink',Motion}
+ for(const [t,size] of [[0,8],[.1,20],[.2,32],[.4,8],[.45,8],[.7,32],[1,8],[1.2,32]]){
+   assert.ok(Math.abs(stickerPercent(heart,t,2)-size)<1e-7)
+ }
+ const single={...heart,Delay:.1,Motion:{...Motion,Double:false,Cycles:1}}
+ assert.equal(stickerPercent(single,.05,3),8)
+ assert.equal(stickerPercent(single,.8,3),8)
+ for(const [t,alpha] of [[0,0],[.1,.5],[.4,1],[.6,.5],[.75,0],[1.2,1]]){
+   assert.ok(Math.abs(animationLevel(blink,t)-alpha)<1e-7)
+ }
+ const direct={...blink,Motion:{...Motion,FadeIn:0,FadeOut:0,Cycles:2}}
+ for(const [t,alpha] of [[0,1],[.3,0],[.6,1],[.9,0],[1.2,0]])assert.equal(animationLevel(direct,t),alpha)
+ const decorated=send({Op:'stickers',ID:1,Stickers:[layer,heart,blink]})
  assert.equal(decorated.Clips[0].Segments[0].Stickers,null)
- assert.deepEqual(decorated.Clips[0].Segments[1].Stickers,[layer])
+ assert.deepEqual(decorated.Clips[0].Segments[1].Stickers,[layer,heart,blink])
  for(const [Ease,width] of [['static',40],['linear',30],['in',37.5],['out',22.5],['smooth',33.75]]){
    const box=stickerBox({...layer,Ease},.5,2,100,200)
    assert.equal(box.w,width)
@@ -152,6 +166,14 @@ async function run(){
    assert.equal(r>165&&g<95&&b>165,visible,'sticker pixel at '+time+' / '+x+' / '+y)
  }
  console.log('Sticker export PASS: transparency, position, shrink, disappearance and cut boundary')
+ for(const [t,large,alpha] of [[1.03,false,0],[1.2,true,1],[1.4,false,1],[1.7,true,0],[2.2,true,1],[2.6,false,.5],[2.8,false,0]]){
+   const frame=await speedFrames.getCanvas(t)
+   const ctx=frame.canvas.getContext('2d')
+   const red=(x,y)=>ctx.getImageData(Math.round(x*720),Math.round(y*1280),1,1).data[0]
+   assert.equal(red(.36,.18)>155,large,'heartbeat at '+t)
+   assert.ok(Math.abs(red(.25,.85)/255-alpha)<.19,'blink at '+t+' '+red(.25,.85))
+ }
+ console.log('Pulse and blink export PASS')
  const speedSamples=new Float32Array(5*48000)
  for await(const {buffer,timestamp:t} of new Mediabunny.AudioBufferSink(await speedInput.getPrimaryAudioTrack()).buffers()){
    const begin=Math.round(t*48000)

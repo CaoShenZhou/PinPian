@@ -139,10 +139,10 @@ footer .buttons{flex-wrap:wrap}
 #clipStickers{background:transparent;pointer-events:none;outline:none}
 #editStickers{font-size:13px;height:30px;padding:0 10px;border-radius:7px;color:var(--mint);background:#283e3a}
 .part button.decorated:after{content:"✦";font-size:10px;margin-left:3px}
-#stickerDialog{width:min(820px,96vw);max-height:96vh;padding:18px 22px;text-align:left}
+#stickerDialog{width:min(912px,96vw);max-height:96vh;padding:18px 22px;text-align:left}
 #stickerDialog .row{padding:0;min-height:32px}
 #stickerDialog h2{margin:0;font-size:18px;white-space:nowrap}
-#stickerGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,1fr);gap:22px;margin-top:14px}
+#stickerGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,1.15fr);gap:20px;margin-top:14px}
 #stickerStudio{background:#111418;border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center}
 #stickerStage{position:relative;width:min(100%,max(150px,calc(56.25dvh - 140px)));aspect-ratio:9/16;background:#000;overflow:hidden}
 #stickerStage canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -150,7 +150,7 @@ footer .buttons{flex-wrap:wrap}
 #stickerLayer:active{cursor:grabbing}
 #stickerStudio .row{width:100%;gap:6px;flex-wrap:wrap}
 #stickerStudio button,#stickerOptions button{height:32px;font-size:13px;padding:0 10px;border-radius:7px}
-#stickerOptions{display:flex;flex-direction:column;gap:12px;min-width:0}
+#stickerOptions{display:flex;flex-direction:column;gap:9px;min-width:0}
 #stickerOptions .buttons{margin:0;justify-content:flex-start;gap:6px;flex-wrap:wrap}
 #stickerOptions .symbol{font-size:18px;min-width:36px;padding:0 7px}
 #stickerOptions label{display:flex;align-items:center;gap:10px;font-size:13px;white-space:nowrap}
@@ -158,11 +158,34 @@ footer .buttons{flex-wrap:wrap}
 #stickerOptions input[type=range],#stickerSeek{min-width:0;width:100%;accent-color:var(--mint);margin:0}
 #stickerOptions output{color:var(--mint);min-width:40px;text-align:right}
 #stickerOptions p,#stickerStudio p{font-size:12px;line-height:1.55}
-#stickerControls,#shrinkOptions{display:grid;gap:13px;min-width:0}
+#stickerControls,#pulseOptions{display:grid;gap:10px;min-width:0}
 #stickerControls{border-top:1px solid var(--border);padding-top:14px}
 #stickerOptions .stickerActions{margin-top:auto;justify-content:flex-end}
 #stickerDelete{color:var(--red)}
 #stickerStatus:empty{display:none}
+#stickerStudio{position:sticky;top:0;align-self:start}
+#stickerModes,#pulseKind{display:flex;padding:3px;border-radius:10px;background:#121619;gap:3px}
+#stickerOptions [aria-pressed]{flex:1;background:none;color:var(--gray);font-weight:500}
+#stickerOptions [aria-pressed=true]{background:#28463f;color:var(--mint);font-weight:650}
+#stickerModes button:first-child[aria-pressed=true]{background:#482c3b;color:#ffacc1}
+#stickerOptions .sizeField{display:grid;grid-template-columns:58px minmax(0,1fr) 66px 14px;gap:7px}
+#stickerOptions .sizeField input[type=number]{width:100%;color:var(--mint)}
+#stickerOptions input[type=number]{text-align:right;height:31px;font-variant-numeric:tabular-nums}
+#stickerOptions input:focus-visible,#stickerOptions select:focus-visible{outline:1px solid var(--mint)}
+#pulseFields,#blinkFields,#timingFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 15px}
+#stickerOptions .timeField{gap:6px;color:#d7dce1}
+#stickerOptions .timeField input{width:0}
+#stickerOptions #pulseKind{flex:1}
+#pulseKind button{height:26px}
+#pulseChart{position:relative;border-radius:9px;background:#15181c;padding:8px 12px}
+#pulseChart canvas{width:100%;height:46px;display:block}
+#pulseChart .row{min-height:20px;font-size:12px;color:var(--gray)}
+#pulseReadout{color:#ffacc1;font-weight:600}
+#pulseWarning{color:#edc089}
+#stickerOptions #stickerTest{color:var(--mint);background:#253d37}
+#stickerOptions .stickerActions{padding-top:6px;border-top:1px solid var(--border)}
+@media(max-width:780px){#stickerGrid{grid-template-columns:1fr;gap:15px}#stickerStudio{position:static}#stickerStage{width:min(100%,22dvh)}}
+@media(max-width:420px){#pulseFields,#blinkFields,#timingFields{grid-template-columns:1fr}#stickerOptions .sizeField{grid-template-columns:56px minmax(0,1fr) 54px 14px}}
 @media(max-width:680px){#stickerGrid{grid-template-columns:1fr;gap:12px}#stickerDialog{padding:13px}#stickerStage{width:min(100%,23dvh)}article>.row{flex-wrap:wrap}#size{display:none}}
 </style>
 <body>
@@ -177,7 +200,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button class="primary" data-dir disabled>选择文件夹</button><button data-file disabled>选择视频</button></div>
 <small id="boot">正在加载本地剪辑工具…</small>
 </section>
-<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.4.0</span></div>
+<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.5.0</span></div>
 <section id="workspace" hidden>
 <aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p>按列表顺序合并，可用上下箭头调整</p></aside>
 <article>
@@ -219,19 +242,41 @@ footer .buttons{flex-wrap:wrap}
 <div id="stickerOptions">
 <div class="buttons"><button id="importSticker">＋ 导入图片</button><button class="symbol" data-shape="star" title="添加星星">⭐</button><button class="symbol" data-shape="heart" title="添加爱心">❤️</button><button class="symbol" data-shape="arrow" title="添加箭头">↗️</button></div>
 <input id="stickerFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-<p>支持透明 PNG、JPG 和 WebP。拖动画面中的贴纸调整位置，点击贴纸后可用方向键微调。</p>
+<p>支持 PNG、JPG 和 WebP。拖动贴纸定位，方向键微调。</p>
 <p class="error" id="stickerError" role="alert" hidden></p>
 <div id="stickerControls" hidden>
 <div class="row"><label style="flex:1;min-width:0">贴纸<select id="stickerPick"></select></label><button id="stickerDelete" class="link">删除</button></div>
-<label>初始大小<input id="stickerSize" type="range" min="3" max="100" step="1"><output id="stickerSizeValue"></output></label>
-<label>缩小方式<select id="stickerEase"><option value="static">固定大小</option><option value="linear">匀速缩小</option><option value="out">先快后慢</option><option value="in">先慢后快</option><option value="smooth">两端平滑</option></select></label>
-<div id="shrinkOptions">
-<label>结束大小<input id="stickerTo" type="range" min="0" step="1"><output id="stickerToValue"></output></label>
-<label>开始缩小<input id="stickerDelay" type="number" min="0" step="0.01">秒</label>
-<label>缩小用时<input id="stickerDuration" type="number" min="0.01" step="0.01">秒</label>
-<p>从本段开头计时，按变速后的秒数计算。结束大小设为 0% 可让贴纸消失。超出片尾的动画会缩短。</p>
+<div id="stickerModes" role="group" aria-label="贴纸动画">
+<button data-mode="heartbeat">♥ 心跳</button><button data-mode="blink">◐ 显隐</button>
 </div>
-<div class="buttons"><button id="stickerTest" style="color:var(--mint)">▶ 试播缩小</button><button id="stickerCenter">居中</button><button id="stickerRaise">置于顶层</button></div>
+<label class="sizeField"><span id="sizeLabel">最大尺寸</span><input id="stickerSize" aria-label="调整较大尺寸" type="range" min="1" max="100" step="1"><input id="stickerSizeValue" aria-label="较大尺寸百分比" type="number" min="1" max="100" step="1">%</label>
+<label class="sizeField" id="smallField"><span id="toLabel">最小尺寸</span><input id="stickerTo" aria-label="调整较小尺寸" type="range" min="0" step="1"><input id="stickerToValue" aria-label="较小尺寸百分比" type="number" min="0" step="1">%</label>
+<div id="pulseOptions">
+<div class="row"><span class="dim">心跳节奏</span><div id="pulseKind" role="group" aria-label="心跳节奏"><button data-double="no">单跳</button><button data-double="yes">双跳</button></div></div>
+<div id="pulseFields">
+<label class="timeField">放大用时<input id="pulseRise" type="number" min="0.04" max="600" step="0.01">秒</label>
+<label class="timeField">缩小用时<input id="pulseFall" type="number" min="0.04" max="600" step="0.01">秒</label>
+<label class="timeField" id="gapField">两跳间隔<input id="pulseGap" type="number" min="0" max="600" step="0.01">秒</label>
+<label class="timeField">每轮停顿<input id="pulseRest" type="number" min="0" max="600" step="0.01">秒</label>
+</div>
+</div>
+<div id="blinkFields">
+<label class="timeField">显示时长<input id="pulseVisible" type="number" min="0.04" max="600" step="0.01">秒</label>
+<label class="timeField">隐藏时长<input id="pulseHidden" type="number" min="0.04" max="600" step="0.01">秒</label>
+<label class="timeField">淡入用时<input id="pulseFadeIn" type="number" min="0" max="600" step="0.01">秒</label>
+<label class="timeField">淡出用时<input id="pulseFadeOut" type="number" min="0" max="600" step="0.01">秒</label>
+</div>
+<div id="timingFields">
+<label class="timeField">开始时间<input id="stickerDelay" type="number" min="0" step="0.01">秒</label>
+<label class="timeField" id="cycleField">循环次数<input id="pulseCycles" type="number" min="0" max="9999" step="1">轮</label>
+</div>
+<div id="pulseChart">
+<div class="row"><b id="pulseReadout"></b><span id="pulseSummary"></span></div>
+<canvas id="pulseCurve" width="760" height="92" aria-label="一轮动画中贴纸尺寸或不透明度的变化"></canvas>
+<p id="pulseWarning" hidden></p>
+</div>
+<p id="stickerHint"></p>
+<div class="buttons"><button id="stickerTest">▶ 试播心跳</button><button id="stickerCenter">居中</button><button id="stickerRaise">置于顶层</button></div>
 </div>
 <div class="buttons stickerActions"><button id="stickerCancel">取消</button><button class="primary" id="stickerSave">保存贴纸</button></div>
 </div>
@@ -246,7 +291,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button id="reviewPrev">上一段</button><button class="primary" id="reviewPlay" autofocus>暂停</button><button id="reviewNext">下一段</button></div>
 </dialog>
 <dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
-<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。在竖版画面内拖动贴纸，可设定初始和结束大小、开始时间、缩小用时和缩小方式。点「保存贴纸」后即可预览并导出。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
+<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。在竖版画面内拖动贴纸，选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
 <details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
 __PINPIAN_LICENSE__
 

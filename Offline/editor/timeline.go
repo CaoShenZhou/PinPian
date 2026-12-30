@@ -7,8 +7,17 @@ import (
 	"strings"
 )
 
+// Animation times are in output seconds. Zero cycles repeats until the cut ends.
+type StickerTiming struct {
+	Visible, Hidden, FadeIn, FadeOut float64
+	Rise, Fall, Gap, Rest            float64
+	Double                           bool
+	Cycles                           int
+}
+
 // Image references a local bitmap kept in the browser, never the file path.
 type Sticker struct {
+	Motion                          *StickerTiming `json:"Motion,omitempty"`
 	Image                           int
 	X, Y, Size, To, Delay, Duration float64
 	Ease                            string
