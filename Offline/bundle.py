@@ -15,6 +15,7 @@ with tarfile.open(archive) as tar:
 (build/'test-media.cjs').write_bytes(lib.encode('utf-8'))
 out=(root/'page.html').read_text(encoding='utf-8')
 for key,val in {
+'__PINPIAN_LICENSE__':html.escape((root.parent/'LICENSE').read_text(encoding='utf-8')),
 '__GO_LICENSE__':html.escape((go/'LICENSE').read_text(encoding='utf-8')),
 '__MB_LICENSE__':html.escape(license),
 '__BUNNY__':lib,'__RUNTIME__':(go/'lib/wasm/wasm_exec.js').read_text(encoding='utf-8'),

@@ -160,7 +160,10 @@ pre{white-space:pre-wrap;color:var(--gray);overflow-wrap:anywhere;font-size:12px
 <div id="drop" hidden>松开以添加视频</div>
 <dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
 <dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
-<details><summary>开源组件与许可</summary><pre>Go 与标准库
+<details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
+__PINPIAN_LICENSE__
+
+Go 与标准库
 __GO_LICENSE__
 
 Mediabunny 1.66.8 · MPL 2.0

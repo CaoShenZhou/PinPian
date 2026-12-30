@@ -39,6 +39,7 @@ def package(arch, name, machine):
         z.writestr(folder+'/'+PAGE, page)
         notes = (OFFLINE/'使用说明.txt').read_text(encoding='utf-8')
         z.writestr(folder+'/使用说明.txt', notes.replace('\n','\r\n').encode('utf-8-sig'))
+        z.write(ROOT/'LICENSE',folder+'/LICENSE')
         z.write(OFFLINE/'launcher/winres/x-sys-LICENSE.txt',folder+'/x-sys-LICENSE.txt')
     with zipfile.ZipFile(archive) as z:
         if z.testzip() or z.read(folder+'/PinPian.exe') != data or z.read(folder+'/'+PAGE) != page:

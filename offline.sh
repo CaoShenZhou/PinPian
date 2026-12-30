@@ -16,5 +16,5 @@ chmod 755 "双击打开拼片"
 codesign --force --sign - --identifier local.pinpian.offline --options runtime "双击打开拼片"
 codesign --verify --strict --all-architectures "双击打开拼片"
 mkdir -p ".build/Go/拼片-Go免安装版"
-cp -p 双击打开拼片 拼片-Go离线版.html Offline/使用说明.txt .build/Go/拼片-Go免安装版/
+cp -p 双击打开拼片 拼片-Go离线版.html Offline/使用说明.txt LICENSE .build/Go/拼片-Go免安装版/
 ditto -c -k --keepParent --norsrc --noextattr .build/Go/拼片-Go免安装版 拼片-Go免安装版.zip

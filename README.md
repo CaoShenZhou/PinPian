@@ -58,4 +58,6 @@ swiftc -parse-as-library Tests/CheckMP4.swift -o .build/checkmp4
 .build/checkmp4 .build/*go-output.mp4
 ```
 
-页面附有 Go、Mediabunny 等依赖的许可证信息。测试依赖不会打入发布包。
+## 许可证
+
+拼片的自有代码和文档采用 [MIT 许可证](LICENSE)。第三方组件保留各自的许可证。离线页面的「使用帮助」中列出了 Go 和 Mediabunny 的许可信息，Windows 压缩包另附 `golang.org/x/sys` 的许可证。
