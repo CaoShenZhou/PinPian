@@ -200,7 +200,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button class="primary" data-dir disabled>选择文件夹</button><button data-file disabled>选择视频</button></div>
 <small id="boot">正在加载本地剪辑工具…</small>
 </section>
-<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.5.0</span></div>
+<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.6.0</span></div>
 <section id="workspace" hidden>
 <aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p>按列表顺序合并，可用上下箭头调整</p></aside>
 <article>
@@ -246,8 +246,8 @@ footer .buttons{flex-wrap:wrap}
 <p class="error" id="stickerError" role="alert" hidden></p>
 <div id="stickerControls" hidden>
 <div class="row"><label style="flex:1;min-width:0">贴纸<select id="stickerPick"></select></label><button id="stickerDelete" class="link">删除</button></div>
-<div id="stickerModes" role="group" aria-label="贴纸动画">
-<button data-mode="heartbeat">♥ 心跳</button><button data-mode="blink">◐ 显隐</button>
+<div id="stickerModes" role="group" aria-label="贴纸样式">
+<button data-mode="heartbeat">♥ 心跳</button><button data-mode="blink">◐ 显隐</button><button data-mode="static">静态</button>
 </div>
 <label class="sizeField"><span id="sizeLabel">最大尺寸</span><input id="stickerSize" aria-label="调整较大尺寸" type="range" min="1" max="100" step="1"><input id="stickerSizeValue" aria-label="较大尺寸百分比" type="number" min="1" max="100" step="1">%</label>
 <label class="sizeField" id="smallField"><span id="toLabel">最小尺寸</span><input id="stickerTo" aria-label="调整较小尺寸" type="range" min="0" step="1"><input id="stickerToValue" aria-label="较小尺寸百分比" type="number" min="0" step="1">%</label>
@@ -291,7 +291,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button id="reviewPrev">上一段</button><button class="primary" id="reviewPlay" autofocus>暂停</button><button id="reviewNext">下一段</button></div>
 </dialog>
 <dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
-<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。在竖版画面内拖动贴纸，选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
+<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。在竖版画面内拖动贴纸，选择「静态」可让贴纸在整个片段中保持固定位置和大小。选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
 <details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
 __PINPIAN_LICENSE__
 

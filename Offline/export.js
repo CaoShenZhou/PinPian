@@ -36,7 +36,7 @@ function animationLevel(s,elapsed){
   return t*t*(3-2*t)
 }
 function stickerPercent(s,time,length){
-  if(s.Ease==='blink')return s.Size;
+  if(s.Ease==='static'||s.Ease==='blink')return s.Size;
   if(s.Ease==='heartbeat'&&s.Motion){
     return s.To+(s.Size-s.To)*animationLevel(s,time-s.Delay)
   }
@@ -46,7 +46,6 @@ function stickerPercent(s,time,length){
   const duration=Math.min(s.Duration,last-delay);
   let t=Math.max(0,Math.min(1,(time-delay)/Math.max(.001,duration)));
   switch(s.Ease){
-    case 'static': t=0;break;
     case 'in': t*=t;break;
     case 'out': t=1-(1-t)**2;break;
     case 'smooth': t=t*t*(3-2*t);break

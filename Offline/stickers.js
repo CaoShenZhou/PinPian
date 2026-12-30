@@ -49,7 +49,7 @@ function drawDraft(){
   const ctx=layer.getContext('2d'),s=selectedSticker();
   ctx.clearRect(0,0,layer.width,layer.height);
   paintStickers(ctx,studio.draft,studio.time,studio.length);
-  if(s)drawMotion(s);
+  if(s&&s.Ease!=='static')drawMotion(s);
   if(!s||studio.player.playing)return;
   const {x,y,w,h}=editBounds(s);
   if(w<1||h<1)return;
@@ -142,18 +142,19 @@ function refreshStickers(){
   }else drawDraft()
 }
 function refreshSizing(editing=null){
-  const s=selectedSticker(),pulse=s.Ease==='heartbeat';
+  const s=selectedSticker(),pulse=s.Ease==='heartbeat',still=s.Ease==='static';
   for(const button of document.querySelectorAll('[data-mode]'))button.setAttribute('aria-pressed',String(button.dataset.mode===s.Ease));
   for(const button of document.querySelectorAll('[data-double]'))button.setAttribute('aria-pressed',String((button.dataset.double==='yes')===s.Motion.Double));
   el('pulseOptions').hidden=el('smallField').hidden=!pulse;
-  el('blinkFields').hidden=pulse;
+  el('blinkFields').hidden=s.Ease!=='blink';
+  el('timingFields').hidden=el('pulseChart').hidden=el('stickerTest').hidden=still;
   el('gapField').hidden=!s.Motion.Double;
   el('stickerTest').textContent=pulse?'▶ 试播心跳':'▶ 试播显隐';
   el('sizeLabel').textContent=pulse?'最大尺寸':'贴纸尺寸';
-  el('stickerHint').textContent=pulse?'0 轮表示循环至片尾。开始前和每轮停顿时保持最小尺寸。':
+  el('stickerHint').textContent=still?'整段持续显示。拖动贴纸调整位置，用滑杆或输入百分比调整大小。':pulse?'0 轮表示循环至片尾。开始前和每轮停顿时保持最小尺寸。':
     '0 轮表示循环至片尾。淡入、淡出均设为 0 秒可直接切换。开始前和结束后隐藏。';
   const warning=el('pulseWarning'),remain=studio.length-s.Delay;
-  warning.textContent=remain<=0?'开始时间已超出片尾，请提前开始。':
+  warning.textContent=still?'':remain<=0?'开始时间已超出片尾，请提前开始。':
     pulse&&remain<s.Motion.Rise?'本段过短，贴纸来不及放大到最大尺寸。':
     remain+1e-8<animationPeriod(s)*(s.Motion.Cycles||1)?'片段结束时会截断当前动画。':'';
   warning.hidden=!warning.textContent;
@@ -241,6 +242,7 @@ for(const button of document.querySelectorAll('[data-double]'))button.onclick=()
 };
 function showSize(key){
   const s=selectedSticker();
+  if(s.Ease==='static')return;
   const pulse=s.Ease==='heartbeat';
   const at=key==='To'?0:s.Delay+(pulse?s.Motion.Rise:s.Motion.FadeIn);
   seekSticker(Math.min(studio.player.end-1,Math.round(at*FPS)))
@@ -259,7 +261,7 @@ function bindNumber(id,key,isMotion=false){
     let value=input.value===''?NaN:Number(input.value);
     if(!commit&&(!Number.isFinite(value)||value<min||value>max))return;
     // Typing the first digit of a larger maximum must not change the minimum.
-    if(!commit&&key==='Size'&&value<=s.To)return;
+    if(!commit&&key==='Size'&&s.Ease==='heartbeat'&&value<=s.To)return;
     if(!Number.isFinite(value))value=settings[key];
     if(['Size','To','Cycles'].includes(key))value=Math.round(value);
     settings[key]=Math.max(min,Math.min(max,value));

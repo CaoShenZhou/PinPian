@@ -139,9 +139,10 @@ async function run(){
  }
  const direct={...blink,Motion:{...Motion,FadeIn:0,FadeOut:0,Cycles:2}}
  for(const [t,alpha] of [[0,1],[.3,0],[.6,1],[.9,0],[1.2,0]])assert.equal(animationLevel(direct,t),alpha)
- const decorated=send({Op:'stickers',ID:1,Stickers:[layer,heart,blink]})
+ const still={...blink,X:.72,Y:.85,Size:20,Delay:1.5,Ease:'static'}
+ const decorated=send({Op:'stickers',ID:1,Stickers:[layer,heart,blink,still]})
  assert.equal(decorated.Clips[0].Segments[0].Stickers,null)
- assert.deepEqual(decorated.Clips[0].Segments[1].Stickers,[layer,heart,blink])
+ assert.deepEqual(decorated.Clips[0].Segments[1].Stickers,[layer,heart,blink,still])
  for(const [Ease,width] of [['static',40],['linear',30],['in',37.5],['out',22.5],['smooth',33.75]]){
    const box=stickerBox({...layer,Ease},.5,2,100,200)
    assert.equal(box.w,width)
@@ -173,7 +174,18 @@ async function run(){
    assert.equal(red(.36,.18)>155,large,'heartbeat at '+t)
    assert.ok(Math.abs(red(.25,.85)/255-alpha)<.19,'blink at '+t+' '+red(.25,.85))
  }
- console.log('Pulse and blink export PASS')
+ for(const index of [29,30,31,42,60,81,89,90]){
+   const frame=await speedFrames.getCanvas((index+.1)/30)
+   const ctx=frame.canvas.getContext('2d')
+   const present=x=>{
+     const [r,g,b]=ctx.getImageData(Math.round(x*720),1088,1,1).data
+     return r>165&&g<95&&b>165
+   }
+   assert.equal(present(.64),index>=30&&index<90,'static left edge at '+index)
+   assert.equal(present(.8),index>=30&&index<90,'static right edge at '+index)
+   assert.ok(!present(.84))
+ }
+ console.log('Static, pulse and blink export PASS')
  const speedSamples=new Float32Array(5*48000)
  for await(const {buffer,timestamp:t} of new Mediabunny.AudioBufferSink(await speedInput.getPrimaryAudioTrack()).buffers()){
    const begin=Math.round(t*48000)

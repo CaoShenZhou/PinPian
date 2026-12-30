@@ -101,6 +101,7 @@ module.exports=async function testPreview(plan,files,mixed){
    get('reviewSeek').value=frame;get('reviewSeek').oninput()
    await until(()=>!get('reviewStatus').textContent)
    assert.equal(magenta(.36),peak)
+   assert.ok(context.getImageData(282,544,1,1).data[0]>180,'static overlay at '+frame)
    assert.equal(context.getImageData(90,544,1,1).data[0]>180,shown)
  }
  get('reviewPlay').click()
