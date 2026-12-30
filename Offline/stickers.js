@@ -72,6 +72,7 @@ function pauseSticker(){
   if(studio.player.playing)studio.player.pause()
 }
 function closeStudio(save){
+  cancelStickerUrl();
   const draft=studio.draft;
   clearTimeout(studio.timer);
   studio.player.close();studio=null;
@@ -102,7 +103,10 @@ el('editStickers').onclick=()=>{
 };
 el('stickerCancel').onclick=()=>closeStudio(false);
 el('stickerSave').onclick=()=>closeStudio(true);
-stickerDialog.oncancel=e=>{e.preventDefault();closeStudio(false)};
+stickerDialog.oncancel=e=>{
+  e.preventDefault();
+  if(urlPanel.hidden)closeStudio(false);else cancelStickerUrl()
+};
 el('stickerPlay').onclick=()=>{
   const p=studio.player;
   if(p.playing)pauseSticker();else seekSticker(p.frame===p.end?0:p.frame,true)
@@ -181,37 +185,132 @@ function addSticker(bitmap,name,template){
   refreshStickers();
   if(template&&s.Ease!=='static')showSize('Size');else seekSticker(0)
 }
-el('importSticker').onclick=()=>{pauseSticker();el('stickerFile').click()};
+const stickerUrl=el('stickerUrl'),urlPanel=el('stickerUrlPanel');
+function showStickerUrl(open){
+  urlPanel.hidden=!open;
+  el('openStickerUrl').setAttribute('aria-expanded',String(open));
+  el('stickerSourceHint').hidden=open;
+  el('stickerError').hidden=true;
+  if(open){pauseSticker();stickerUrl.focus()}
+  else stickerUrl.value=''
+}
+function cancelStickerUrl(){
+  if(studio?.download){
+    studio.download.abort();
+    studio.download=null;
+    setStickerImporting(false)
+  }
+  showStickerUrl(false)
+}
+el('openStickerUrl').onclick=()=>showStickerUrl(urlPanel.hidden);
+el('cancelStickerUrl').onclick=cancelStickerUrl;
+stickerUrl.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Enter'){e.preventDefault();el('loadStickerUrl').click()}
+};
+el('importSticker').onclick=()=>{pauseSticker();showStickerUrl(false);el('stickerFile').click()};
 function setStickerImporting(busy){
   el('stickerSave').disabled=el('importSticker').disabled=busy;
   el('openLibrary').disabled=el('saveToLibrary').disabled=busy;
-  el('importSticker').textContent=busy?'读取图片中…':'＋ 导入图片'
+  el('openStickerUrl').disabled=stickerUrl.disabled=el('loadStickerUrl').disabled=busy;
+  el('importSticker').textContent=busy&&urlPanel.hidden?'读取图片中…':'＋ 导入图片';
+  el('loadStickerUrl').textContent=busy&&!urlPanel.hidden?'导入中…':'导入'
 }
-el('stickerFile').onchange=async e=>{
-  const file=e.target.files[0],owner=studio;e.target.value='';
-  if(!file||!owner)return;
+function stickerImportError(message){
+  el('stickerError').textContent=message;
+  el('stickerError').hidden=false
+}
+async function decodeSticker(blob,name,owner,signal){
+  const bitmap=await createImageBitmap(blob);
+  if(studio!==owner||signal?.aborted){bitmap.close();return}
+  // Keep a single static frame and cap texture size for large phone photos.
+  const scale=Math.min(1,1440/bitmap.width,2560/bitmap.height);
+  if(scale===1){addSticker(bitmap,name);return}
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  try{canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)}
+  finally{bitmap.close()}
+  addSticker(canvas,name)
+}
+el('stickerFile').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';
+  return importStickerFile(file)
+};
+stickerUrl.onpaste=e=>{
+  const file=e.clipboardData?.files?.[0];
+  if(!file?.type.startsWith('image/'))return;
+  e.preventDefault();
+  return importStickerFile(file)
+};
+async function importStickerFile(file){
+  const owner=studio;
+  if(!file||!owner||el('importSticker').disabled)return;
+  showStickerUrl(false);
   setStickerImporting(true);
   try{
     if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('格式不支持');
-    const bitmap=await createImageBitmap(file);
-    if(studio!==owner){bitmap.close();return}
-    // Keep a single static frame and cap texture size for large phone photos.
-    const scale=Math.min(1,1440/bitmap.width,2560/bitmap.height);
-    if(scale===1)addSticker(bitmap,file.name);
-    else{
-      const canvas=document.createElement('canvas');
-      canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-      bitmap.close();addSticker(canvas,file.name)
-    }
+    await decodeSticker(file,file.name||'粘贴的图片',owner)
   }catch{
-    if(studio===owner){
-      el('stickerError').textContent='图片无法读取，请选择 PNG、JPG 或 WebP 图片。';
-      el('stickerError').hidden=false
-    }
+    if(studio===owner)stickerImportError('图片无法读取，请选择 PNG、JPG 或 WebP 图片。')
   }finally{
-    // A cancelled import may finish after the user opens another editor.
     if(studio===owner)setStickerImporting(false)
+  }
+}
+async function downloadSticker(url,signal){
+  const response=await fetch(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal});
+  if(!response.ok)throw Error('图片下载失败（HTTP '+response.status+'），请检查链接是否有效。');
+  const limit=20_000_000,tooLarge='图片超过 20 MB，请换一张更小的图片。';
+  if(Number(response.headers.get('content-length'))>limit)throw Error(tooLarge);
+  if(!response.body)throw Error('网址没有返回图片。');
+  const reader=response.body.getReader(),chunks=[];
+  let size=0;
+  for(;;){
+    const {value,done}=await reader.read();
+    if(done)break;
+    size+=value.byteLength;
+    if(size>limit)throw Error(tooLarge);
+    chunks.push(value)
+  }
+  // Image CDNs often use extensionless URLs or generic content types.
+  const blob=new Blob(chunks);
+  const head=String.fromCharCode(...new Uint8Array(await blob.slice(0,12).arrayBuffer()));
+  const type=head.startsWith('\x89PNG\r\n\x1a\n')?'image/png':
+    head.startsWith('\xff\xd8\xff')?'image/jpeg':
+    head.startsWith('RIFF')&&head.slice(8)==='WEBP'?'image/webp':null;
+  if(!type)throw Error('请粘贴 PNG、JPG 或 WebP 图片直链，网页链接无法直接导入。');
+  return blob.slice(0,size,type)
+}
+el('loadStickerUrl').onclick=async()=>{
+  const owner=studio;
+  if(!owner||el('loadStickerUrl').disabled)return;
+  let url;
+  try{url=new URL(stickerUrl.value.trim())}catch{}
+  if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password){
+    stickerImportError('请输入以 https:// 或 http:// 开头的图片直链，请勿包含账号或密码。');
+    return
+  }
+  let name=url.pathname.split('/').pop();
+  try{name=decodeURIComponent(name)}catch{}
+  const request=new AbortController();
+  owner.download=request;
+  const timeout=setTimeout(()=>request.abort(),20000);
+  el('stickerError').hidden=true;
+  setStickerImporting(true);
+  try{
+    const blob=await downloadSticker(url,request.signal);
+    clearTimeout(timeout);
+    if(owner.download!==request)return;
+    try{await decodeSticker(blob,name||'网络贴纸',owner,request.signal)}
+    catch{throw Error('图片损坏或无法解码，请更换图片。')}
+    if(owner.download===request)showStickerUrl(false)
+  }catch(error){
+    if(owner.download!==request)return;
+    stickerImportError(request.signal.aborted?'下载超时，请稍后重试。':
+      error instanceof TypeError?'无法下载，请检查网络。若网站限制跨域读取，请复制图片本身，粘贴到网址框。':error.message)
+  }finally{
+    clearTimeout(timeout);
+    request.abort();
+    if(owner.download===request){owner.download=null;setStickerImporting(false)}
   }
 };
 for(const button of document.querySelectorAll('[data-shape]'))button.onclick=()=>{

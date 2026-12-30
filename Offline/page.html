@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; connect-src https: http:; form-action 'none'">
 <title>拼片 · 竖版视频合并</title>
 <style>
 :root{color-scheme:dark;--page:#131619;--panel:#1d2126;--border:#363c43;--mint:#77e6c2;--text:#f6f8fa;--gray:#a5adb8;--red:#ffab99}
@@ -184,6 +184,11 @@ footer .buttons{flex-wrap:wrap}
 #pulseWarning{color:#edc089}
 #stickerOptions #stickerTest{color:var(--mint);background:#253d37}
 #stickerOptions .stickerActions{padding-top:6px;border-top:1px solid var(--border)}
+#stickerUrlPanel{padding:10px;border-radius:10px;background:#14181c}
+#stickerUrlPanel .row{gap:6px}
+#stickerUrlPanel p{margin-top:6px}
+#stickerUrl{min-width:0;flex:1;font:inherit;border:1px solid #455158;border-radius:7px;height:32px;background:#21272b;padding:0 8px}
+#stickerOptions #openStickerUrl[aria-expanded=true]{color:var(--mint);background:#283e3a}
 #openLibrary,#saveToLibrary{margin-right:auto;color:var(--mint);background:#283e3a}
 #openLibrary{margin-left:auto;margin-right:0}
 #stickerLibrary{width:min(590px,94vw);text-align:left;padding:20px;max-height:90dvh}
@@ -212,7 +217,7 @@ footer .buttons{flex-wrap:wrap}
 <main>
 <header>
 <div class="brand"><svg class="logo" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="7" y="9" rx="4" width="19" height="16"/><path d="M3 18V7Q3 4 6 4H19"/><path d="M14 13L20 17L14 21Z" stroke-width="1" fill="currentColor"/></svg>拼片<small>竖版视频合并</small></div>
-<div class="buttons" id="top"><span class="local">本机离线处理</span><button hidden data-file>＋ 添加视频</button><button hidden data-dir>添加文件夹</button><button class="link" id="helpBtn">使用帮助</button></div>
+<div class="buttons" id="top"><span class="local">视频在本机处理</span><button hidden data-file>＋ 添加视频</button><button hidden data-dir>添加文件夹</button><button class="link" id="helpBtn">使用帮助</button></div>
 </header>
 <section id="empty">
 <svg width="200" height="132" viewBox="0 0 200 132" aria-hidden="true"><defs><linearGradient id="purple" x2=".5" y2="1"><stop stop-color="#d8cdff"/><stop offset="1" stop-color="#886cec"/></linearGradient><linearGradient id="mint" x2=".3" y2="1"><stop stop-color="#abf8df"/><stop offset="1" stop-color="#55c9a5"/></linearGradient></defs><rect x="25" y="15" width="126" height="88" rx="14" fill="url(#purple)" transform="rotate(-13 88 59)"/><g transform="rotate(7 111 72)"><rect x="45" y="27" width="131" height="91" rx="14" fill="url(#mint)"/><rect x="54" y="41" width="113" height="63" rx="7" fill="#224d48"/><path d="M57 35H166 M57 110H166" stroke="#24574d" stroke-width="5" stroke-dasharray="8 6"/><path d="M102 59V86L124 72Z" stroke="#90f1d0" stroke-width="4" stroke-linejoin="round" fill="#90f1d0"/></g><g fill="#bcacf8"><path d="M9 78Q9 89 0 89Q9 89 9 100Q9 89 18 89Q9 89 9 78"/></g><circle cx="167" cy="109" r="19" stroke="#1c272b" stroke-width="4" fill="white"/><path d="M167 102V116M160 109H174" stroke="#143830" stroke-width="3" stroke-linecap="round"/></svg>
@@ -220,7 +225,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button class="primary" data-dir disabled>选择文件夹</button><button data-file disabled>选择视频</button></div>
 <small id="boot">正在加载本地剪辑工具…</small>
 </section>
-<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.7.0</span></div>
+<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.8.0</span></div>
 <section id="workspace" hidden>
 <aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p>按列表顺序合并，可用上下箭头调整</p></aside>
 <article>
@@ -260,9 +265,13 @@ footer .buttons{flex-wrap:wrap}
 <p role="status" id="stickerStatus"></p>
 </div>
 <div id="stickerOptions">
-<div class="buttons"><button id="importSticker">＋ 导入图片</button><button class="symbol" data-shape="star" title="添加星星">⭐</button><button class="symbol" data-shape="heart" title="添加爱心">❤️</button><button class="symbol" data-shape="arrow" title="添加箭头">↗️</button><button id="openLibrary">贴纸库</button></div>
+<div class="buttons"><button id="importSticker">＋ 导入图片</button><button id="openStickerUrl" aria-controls="stickerUrlPanel" aria-expanded="false">网址导入</button><button class="symbol" data-shape="star" title="添加星星">⭐</button><button class="symbol" data-shape="heart" title="添加爱心">❤️</button><button class="symbol" data-shape="arrow" title="添加箭头">↗️</button><button id="openLibrary">贴纸库</button></div>
 <input id="stickerFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-<p>支持 PNG、JPG 和 WebP。拖动贴纸定位，方向键微调。</p>
+<div id="stickerUrlPanel" hidden>
+<div class="row"><input id="stickerUrl" type="url" aria-label="图片网址" placeholder="粘贴图片直链 https://…" autocomplete="off" spellcheck="false" dir="ltr"><button class="primary" id="loadStickerUrl">导入</button><button id="cancelStickerUrl">取消</button></div>
+<p>图片直链支持 PNG、JPG、WebP，最大 20 MB。也可直接粘贴复制的图片。</p>
+</div>
+<p id="stickerSourceHint">支持 PNG、JPG 和 WebP。拖动贴纸定位，方向键微调。</p>
 <p class="error" id="stickerError" role="alert" hidden></p>
 <div id="stickerControls" hidden>
 <div class="row"><label style="flex:1;min-width:0">贴纸<select id="stickerPick"></select></label><button id="stickerDelete" class="link">删除</button></div>
@@ -322,7 +331,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button id="reviewPrev">上一段</button><button class="primary" id="reviewPlay" autofocus>暂停</button><button id="reviewNext">下一段</button></div>
 </dialog>
 <dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
-<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。在竖版画面内拖动贴纸，选择「静态」可让贴纸在整个片段中保持固定位置和大小。选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>「存入贴纸库」可保存当前图片和特效，或仅保存特效。在其他片段打开「贴纸库」，点「添加到本段」，也可以选中另一张图再点「套用特效」。贴纸库保存在本机浏览器中，清除浏览器数据可能会删除它。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
+<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。点「网址导入」，粘贴 PNG、JPG 或 WebP 图片直链，按回车即可导入。如果网站限制跨域读取，可以复制图片本身，粘贴到网址框。在竖版画面内拖动贴纸，选择「静态」可让贴纸在整个片段中保持固定位置和大小。选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>「存入贴纸库」可保存当前图片和特效，或仅保存特效。在其他片段打开「贴纸库」，点「添加到本段」，也可以选中另一张图再点「套用特效」。贴纸库保存在本机浏览器中，清除浏览器数据可能会删除它。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
 <details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
 __PINPIAN_LICENSE__
 

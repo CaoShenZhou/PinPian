@@ -14,7 +14,7 @@ Object.assign(globalThis,{window:globalThis,document:dom,cancelAnimationFrame(){
 let focused
 const prototype=Object.getPrototypeOf(dom.createElement('input'))
 prototype.select=function(){focused=this}
-prototype.focus=function(){this.onfocus()}
+prototype.focus=function(){this.onfocus?.()}
 prototype.blur=function(){focused=null}
 get('box').showModal=()=>{get('box').open=true}
 get('box').close=()=>{get('box').open=false}
@@ -186,6 +186,71 @@ async function test(){
  get('stickerCancel').click()
  assert.ok(closed)
  assert.equal(art().length,1)
+ // URL imports share the local file decoder and never retain a signed query.
+ get('editStickers').click()
+ const addr=get('stickerUrl'),panel=get('stickerUrlPanel'),loadUrl=get('loadStickerUrl')
+ const originalFetch=globalThis.fetch
+ const source=createCanvas(52,40)
+ source.getContext('2d').fillRect(0,0,10,20)
+ globalThis.createImageBitmap=async blob=>require('@napi-rs/canvas').loadImage(Buffer.from(await blob.arrayBuffer()))
+ get('openStickerUrl').click()
+ assert.ok(!panel.hidden)
+ let called=false
+ globalThis.fetch=()=>{called=true;throw TypeError('network')}
+ for(const invalid of ['','file:///a.png','data:text/html,foo','https://name:pwd@example.org/pic']){
+   addr.value=invalid
+   await loadUrl.onclick()
+   assert.equal(called,false)
+   assert.ok(!get('stickerError').hidden)
+ }
+ addr.value='https://example.org/%E6%98%9F%E6%98%9F?token=secret'
+ for(const [reply,reason] of [
+   [()=>{throw TypeError('cors')},/跨域/],
+   [()=>new Response('missing',{status:404}),/404/],
+   [()=>new Response('<html>'),/直链/],
+   [()=>new Response('x',{headers:{'Content-Length':'20000001'}}),/20 MB/],
+   [()=>new Response(new Uint8Array(20000001)),/20 MB/]
+ ]){
+   globalThis.fetch=reply
+   await loadUrl.onclick()
+   assert.match(get('stickerError').textContent,reason)
+   checkImportState(false)
+   assert.ok(!panel.hidden)
+ }
+ let aborted=false
+ globalThis.fetch=(_,options)=>new Promise((resolve,reject)=>{
+   options.signal.onabort=()=>{aborted=true;reject(options.signal.reason)}
+ })
+ const download=loadUrl.onclick()
+ checkImportState(true)
+ dialog.oncancel({preventDefault(){}})
+ await download
+ assert.ok(aborted&&dialog.open&&panel.hidden)
+ checkImportState(false)
+ for(const format of ['png','jpeg','webp']){
+   get('openStickerUrl').click()
+   addr.value='https://example.org/%E6%98%9F%E6%98%9F?token=secret'
+   globalThis.fetch=async(url,options)=>{
+     assert.equal(url.search,'?token=secret')
+     assert.equal(options.credentials,'omit')
+     assert.equal(options.referrerPolicy,'no-referrer')
+     return new Response(source.toBuffer('image/'+format))
+   }
+   await loadUrl.onclick()
+   assert.ok(panel.hidden,get('stickerError').textContent)
+   assert.equal(addr.value,'')
+   assert.match(get('stickerPick').lastChild.textContent,/星星$/)
+   checkImportState(false)
+ }
+ get('openStickerUrl').click()
+ const clipFile=new File([source.toBuffer('image/png')],'clip.png',{type:'image/png'})
+ await addr.onpaste({clipboardData:{files:[clipFile]},preventDefault(){}})
+ assert.match(get('stickerPick').lastChild.textContent,/clip.png$/)
+ assert.ok(panel.hidden)
+ globalThis.fetch=originalFetch
+ get('stickerCancel').click()
+ assert.equal(art().length,1)
+ console.log('PASS: URL import, invalid responses, transfer limit, cancellation, retry and image paste')
  get('editStickers').click()
  dom.querySelector('[data-shape=heart]').click()
  dom.querySelector('[data-mode=blink]').click()
