@@ -97,7 +97,7 @@ async function run(){
  send({Op:'add',Clips:[records.get(1).meta,records.get(2).meta]})
  send({Op:'trim',ID:1,Start:'0',End:'1'})
  send({Op:'append',ID:1})
- send({Op:'trim',ID:1,Start:'2',End:'4'})
+ send({Op:'trim',ID:1,Start:'00:02',End:'0:00:04'})
  send({Op:'earlier',ID:1})
  const multi=send({Op:'trim',ID:2,Start:'0',End:'2'})
  assert.equal(multi.Count,3);assert.equal(multi.Duration,5)

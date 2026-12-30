@@ -41,8 +41,33 @@ type Action struct {
 	Clips      []Clip
 }
 
+var timePunctuation = strings.NewReplacer(",", ".", "。", ".", "，", ".", "：", ":")
+
+// Accept seconds or a clock time (m:ss or h:mm:ss with optional fractional seconds).
 func number(text string) float64 {
-	text = strings.TrimSpace(strings.NewReplacer(",", ".", "。", ".").Replace(text))
+	fields := strings.Split(timePunctuation.Replace(strings.TrimSpace(text)), ":")
+	if len(fields) > 3 {
+		return -1
+	}
+	total := 0.
+	for i, field := range fields {
+		whole, _, decimal := strings.Cut(field, ".")
+		if (i < len(fields)-1 && decimal) || (i > 0 && len(whole) != 2) {
+			return -1
+		}
+		v := secondsField(field)
+		if v < 0 || (i > 0 && v >= 60) {
+			return -1
+		}
+		total = total*60 + v
+		if math.IsInf(total, 0) {
+			return -1
+		}
+	}
+	return total
+}
+
+func secondsField(text string) float64 {
 	for _, r := range text {
 		if r != '.' && (r < '0' || r > '9') {
 			return -1
@@ -63,7 +88,7 @@ func (p *Segment) validate(duration float64) {
 	}
 	switch {
 	case p.In < 0 || p.Out < 0:
-		p.Error = "请输入非负秒数，支持小数"
+		p.Error = "请填写秒数（如 12.5）或时间（如 01:12.5、1:02:03）"
 	case p.In >= duration || p.Out > duration:
 		p.Error = "超出原视频长度（" + display(duration) + " 秒）"
 	case p.Out-p.In < 0.001:

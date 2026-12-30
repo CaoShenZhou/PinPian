@@ -132,39 +132,75 @@ function seekToPart(){
   const part=activePart();
   if(part&&!part.Error)video.currentTime=part.In;
 }
+function fieldAt(index,key){
+  return el('segments').children[index].querySelector('.'+key)
+}
+function selectPart(index){
+  pausePreview();
+  if(current().Active===index)return;
+  dispatch('part',state.Selected,{Index:index});
+  refreshSelection();seekToPart()
+}
+function timeField(i,key,value){
+  const input=tag('input',key);
+  input.type='text';input.value=value;input.placeholder=key==='start'?'开始时间':'结束时间';
+  input.autocomplete='off';input.spellcheck=false;
+  input.setAttribute('aria-label','第 '+(i+1)+' 段'+input.placeholder);
+  input.setAttribute('aria-describedby','timeHint');
+  input.onfocus=()=>{selectPart(i);input.select()};
+  input.oninput=()=>{selectPart(i);trim()};
+  input.onchange=seekToPart;
+  input.onkeydown=e=>{
+    if(e.key!=='Enter'||e.isComposing)return;
+    e.preventDefault();
+    if(key==='start')fieldAt(i,'end').focus();
+    else if(!activePart().Error){
+      if(i+1<current().Segments.length)fieldAt(i+1,'start').focus();
+      else input.blur()
+    }
+  };
+  return input
+}
 function buildParts(){
-  const c=current(),p=activePart(),many=c.Segments.length>1;
-  const strip=el('segments'),marks=el('otherRanges');
-  const scroll=strip.scrollLeft;
-  strip.replaceChildren();marks.replaceChildren();
+  const c=current(),many=c.Segments.length>1,rows=el('segments');
+  rows.replaceChildren();
   c.Segments.forEach((part,i)=>{
-    const button=tag('button','part');
-    button.setAttribute('aria-pressed',String(i===c.Active));
-    button.append(tag('span','',i+1),tag('b',''));
-    button.onclick=()=>editPart('part',i);
-    strip.append(button);
+    const row=tag('div','timeRow part'),button=tag('button','',i+1);
+    button.setAttribute('aria-label','选择第 '+(i+1)+' 段');
+    button.tabIndex=-1;
+    row.onclick=e=>{if(e.target.tagName!=='INPUT'){selectPart(i);seekToPart()}};
+    row.append(button,timeField(i,'start',part.Start),timeField(i,'end',part.End),tag('span',''));
+    rows.append(row)
+  });
+  el('partTools').hidden=el('playParts').hidden=!many;
+  el('summary').textContent=state.Clips.length+' 个视频 · '+state.Count+' 个片段';
+  refreshSelection()
+}
+// Maintain the same input nodes while tabbing, typing or selecting text.
+function refreshSelection(){
+  const c=current(),rows=el('segments'),marks=el('otherRanges');
+  marks.replaceChildren();
+  c.Segments.forEach((part,i)=>{
+    const row=rows.children[i];
+    row.classList.toggle('current',i===c.Active);
+    row.firstChild.setAttribute('aria-pressed',String(i===c.Active));
     if(i!==c.Active&&!part.Error){
       const mark=tag('span','');
       mark.style.left=part.In/c.Duration*100+'%';mark.style.width=(part.Out-part.In)/c.Duration*100+'%';
       marks.append(mark)
     }
   });
-  el('start').value=p.Start;el('end').value=p.End;
-  el('partTools').hidden=el('playParts').hidden=!many;
   el('earlier').disabled=c.Active===0;el('later').disabled=c.Active===c.Segments.length-1;
-  el('summary').textContent=state.Clips.length+' 个视频 · '+state.Count+' 个片段';
   update();
-  strip.scrollLeft=scroll;
-  const selected=strip.children[c.Active];
-  const outer=strip.getBoundingClientRect(),inner=selected.getBoundingClientRect();
-  if(inner.left<outer.left)strip.scrollLeft-=outer.left-inner.left;
-  else if(inner.right>outer.right)strip.scrollLeft+=inner.right-outer.right
+  const outer=rows.getBoundingClientRect(),inner=rows.children[c.Active].getBoundingClientRect();
+  if(inner.top<outer.top)rows.scrollTop-=outer.top-inner.top;
+  else if(inner.bottom>outer.bottom)rows.scrollTop+=inner.bottom-outer.bottom
 }
 function editPart(op,index){
   pausePreview();
   dispatch(op,state.Selected,{Index:index});
   buildParts();seekToPart();
-  if(op==='append'){el('start').focus();el('start').select()}
+  if(op==='append')fieldAt(current().Active,'start').focus()
 }
 for(const op of ['append','deletePart','earlier','later','reset'])el(op).onclick=()=>editPart(op);
 function update(){
@@ -174,7 +210,7 @@ function update(){
   el('rule').textContent=state.ExportError||'5～600 秒　·　不超过 100 MB　·　导出后自动检查';
   el('rule').classList.toggle('error',!!state.ExportError);
   el('warn').hidden=!c.Invalid;
-  el('warn').textContent=p.Error||'请检查标红片段的时间';
+  el('warn').textContent=p.Error?'第 '+(c.Active+1)+' 段 · '+p.Error:'请检查标红片段的时间';
   el('partNote').hidden=!c.Overlap||!!c.Invalid;
   el('partNote').textContent='时间段有重叠，重叠部分会重复播放。';
   el('kept').textContent=p.Error?'':(c.Segments.length>1?'本段 ':'保留 ')+fixed(p.Out-p.In)+' 秒';
@@ -185,7 +221,7 @@ function update(){
   el('range').style.width=(b-a)+'%';el('right').style.left=b+'%';
   for(let i=0;i<c.Segments.length;i++){
     const part=c.Segments[i],b=el('segments').children[i];
-    const text=part.Error?'检查时间':fixed(part.In)+' – '+fixed(part.Out)+' 秒';
+    const text=part.Error?'检查时间':fixed(part.Out-part.In)+' 秒';
     b.classList.toggle('error',!!part.Error);
     b.lastChild.textContent=text;
     b.title='第 '+(i+1)+' 段 · '+(part.Error||text)
@@ -194,16 +230,12 @@ function update(){
     const label=el('clip'+x.ID).querySelector('small'),first=x.Segments[0];
     label.classList.toggle('error',!!x.Invalid);
     label.textContent=x.Invalid?'请检查时间':x.Segments.length>1?x.Segments.length+' 段 · '+fixed(x.Length)+' 秒':
-      (first.In===0&&first.Out===x.Duration?fixed(x.Duration):first.Start+' – '+first.End)+' 秒'
+      (first.In===0&&first.Out===x.Duration?fixed(x.Duration):fixed(first.In)+' – '+fixed(first.Out))+' 秒'
   }
 }
 function trim(){
-  pausePreview();dispatch('trim',state.Selected,{Start:el('start').value,End:el('end').value});update()
-}
-for(const id of ['start','end']){
-  el(id).oninput=trim;
-  el(id).onchange=seekToPart;
-  el(id).onkeydown=e=>{if(e.key==='Enter')el(id).blur()}
+  const i=current().Active;
+  dispatch('trim',state.Selected,{Start:fieldAt(i,'start').value,End:fieldAt(i,'end').value});update()
 }
 el('batch').onclick=()=>{
   pausePreview();
@@ -217,8 +249,8 @@ let drag='';
 function move(e){
   if(!drag)return;
   const c=current(),p=activePart(),r=el('bar').getBoundingClientRect(),time=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*c.Duration;
-  if(drag==='left'){el('start').value=fixed(Math.max(0,Math.min(p.Out-.04,time)));trim();video.currentTime=activePart().In}
-  else if(drag==='right'){el('end').value=fixed(Math.min(c.Duration,Math.max(p.In+.04,time)));trim();video.currentTime=Math.max(0,activePart().Out-.001)}
+  if(drag==='left'){fieldAt(c.Active,'start').value=fixed(Math.max(0,Math.min(p.Out-.04,time)));trim();video.currentTime=activePart().In}
+  else if(drag==='right'){fieldAt(c.Active,'end').value=fixed(Math.min(c.Duration,Math.max(p.In+.04,time)));trim();video.currentTime=Math.max(0,activePart().Out-.001)}
   else video.currentTime=time
 }
 el('bar').onpointerdown=e=>{pausePreview();drag=activePart().Error?'seek':e.target.id;el('bar').setPointerCapture(e.pointerId);move(e)};
@@ -244,7 +276,7 @@ function advance(){
   if(!c)return;
   if(continuous&&c.Active+1<c.Segments.length){
     dispatch('part',c.ID,{Index:c.Active+1});
-    buildParts();seekToPart();
+    refreshSelection();seekToPart();
     if(video.paused)resumePreview();
   }else{
     pausePreview();video.currentTime=activePart().Out

@@ -122,3 +122,31 @@ func TestOneSourceMultipleCuts(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestTimeInput(t *testing.T) {
+	for text, want := range map[string]float64{
+		"0": 0, "12.5": 12.5, " .25 ": .25, "1:05": 65, "01:15.5": 75.5,
+		"1:02:03.125": 3723.125, " 00：01：03，25 ": 63.25, "72:00": 4320,
+	} {
+		if got := number(text); got != want {
+			t.Errorf("%q got %v, want %v", text, got, want)
+		}
+	}
+	for _, text := range []string{"", ".", "-1", "1e3", "1:", ":01", "1:5", "01:60", "1:60:00", "1:2.5:00", "1.5:03", "00:00:00:00", "x", "00:1a"} {
+		if number(text) >= 0 {
+			t.Errorf("accepted %q", text)
+		}
+	}
+}
+
+func TestClockRanges(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: 3800, Width: 640, Height: 480}, {ID: 2, Duration: 75, Width: 640, Height: 480}}})
+	s.apply(Action{Op: "trim", ID: 1, Start: "01:10.5", End: "01:16"})
+	s.apply(Action{Op: "append", ID: 1})
+	s.apply(Action{Op: "trim", ID: 1, Start: "1:00:01", End: "1:00:03"})
+	s.apply(Action{Op: "batch", ID: 1})
+	if s.Invalid != 0 || s.Short != 1 || s.Omitted != 1 || s.Duration != 12 || s.Clips[1].Segments[0].Out != 75 {
+		t.Fatal(s)
+	}
+}
