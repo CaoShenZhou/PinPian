@@ -22,6 +22,7 @@ for key,val in {
 '__EXPORT__':(root/'export.js').read_text(encoding='utf-8'),'__EDITOR__':(root/'editor.js').read_text(encoding='utf-8'),
 '__PREVIEW__':(root/'preview.js').read_text(encoding='utf-8'),
 '__STICKERS__':(root/'stickers.js').read_text(encoding='utf-8'),
+'__LIBRARY__':(root/'library.js').read_text(encoding='utf-8'),
 '__WASM__':base64.b64encode((build/'editor.wasm').read_bytes()).decode()
 }.items():
     assert key in out

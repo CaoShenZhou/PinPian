@@ -14,6 +14,9 @@ importers:
       '@napi-rs/webcodecs':
         specifier: 2.0.0
         version: 2.0.0(@napi-rs/canvas@1.2.1)
+      fake-indexeddb:
+        specifier: 6.2.4
+        version: 6.2.4
       linkedom:
         specifier: 0.18.12
         version: 0.18.12
@@ -196,6 +199,10 @@ packages:
     resolution: {integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==}
     engines: {node: '>=0.12'}
 
+  fake-indexeddb@6.2.4:
+    resolution: {integrity: sha512-INKeIKEtSViN4yVtEWEUqbsqmaIy7Ls+MfU0yxQVXg67pOJ/sH1ZxcVrP8XrKULUFohcPD9gnmym+qBfEybACw==}
+    engines: {node: '>=18'}
+
   html-escaper@3.0.3:
     resolution: {integrity: sha512-RuMffC89BOWQoY0WKGpIhn5gX3iI54O6nRA0yC124NYVtzjmFWBIiFd8M0x+ZdX0P9R4lADg1mgP8C7PxGOWuQ==}
 
@@ -341,6 +348,8 @@ snapshots:
   entities@4.5.0: {}
 
   entities@7.0.1: {}
+
+  fake-indexeddb@6.2.4: {}
 
   html-escaper@3.0.3: {}
 

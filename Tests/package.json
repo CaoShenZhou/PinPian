@@ -4,6 +4,7 @@
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",
     "@napi-rs/webcodecs": "2.0.0",
+    "fake-indexeddb": "6.2.4",
     "linkedom": "0.18.12"
   }
 }

@@ -132,7 +132,7 @@ function refreshStickers(){
     const opt=tag('option','',(i+1)+' · '+stickerAssets.get(item.Image).name);
     opt.value=i;pick.append(opt);opt.selected=i===studio.index
   });
-  el('stickerControls').hidden=!s;
+  el('stickerControls').hidden=el('saveToLibrary').hidden=!s;
   if(s){
     for(const key of motionKeys)el('pulse'+key).value=s.Motion[key];
     el('stickerRaise').disabled=studio.index===studio.draft.length-1;
@@ -170,19 +170,21 @@ function refreshSizing(editing=null){
   constrainSticker(s,s.X,s.Y);
   drawDraft()
 }
-function addSticker(bitmap,name){
+function addSticker(bitmap,name,template){
   const id=++stickerKey;
   stickerAssets.set(id,{bitmap,name});
   const shift=(studio.draft.length%4)*.07;
-  const s={Image:id,X:.5+shift,Y:.5+shift,Size:38,To:24,Delay:0,Ease:'heartbeat',Motion:{...motionDefaults}};
+  const s=template?{...template,Image:id}:{Image:id,X:.5+shift,Y:.5+shift,Size:38,To:24,Delay:0,Ease:'heartbeat',Motion:{...motionDefaults}};
   constrainSticker(s,s.X,s.Y);
   studio.draft.push(s);studio.index=studio.draft.length-1;
   el('stickerError').hidden=true;
-  refreshStickers();seekSticker(0)
+  refreshStickers();
+  if(template&&s.Ease!=='static')showSize('Size');else seekSticker(0)
 }
 el('importSticker').onclick=()=>{pauseSticker();el('stickerFile').click()};
 function setStickerImporting(busy){
   el('stickerSave').disabled=el('importSticker').disabled=busy;
+  el('openLibrary').disabled=el('saveToLibrary').disabled=busy;
   el('importSticker').textContent=busy?'读取图片中…':'＋ 导入图片'
 }
 el('stickerFile').onchange=async e=>{

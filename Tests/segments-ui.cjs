@@ -1,4 +1,6 @@
 // Offline DOM unit test. Run after ./offline.sh with linkedom available.
+const {indexedDB}=require('fake-indexeddb')
+globalThis.indexedDB=indexedDB
 const {parseHTML}=require('linkedom')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
@@ -27,12 +29,14 @@ for(const node of dom.querySelectorAll('canvas')){
 }
 const originalCreate=dom.createElement.bind(dom)
 dom.createElement=type=>type==='canvas'?createCanvas(1,1):originalCreate(type)
-get('stickerDialog').showModal=()=>{get('stickerDialog').open=true}
-get('stickerDialog').close=()=>{get('stickerDialog').open=false}
+for(const id of ['stickerDialog','stickerLibrary']){
+ get(id).showModal=()=>{get(id).open=true}
+ get(id).close=()=>{get(id).open=false}
+}
 const support=fs.readFileSync('Offline/export.js','utf8').split('function mediaInput')[0]+
  '\nfunction previewCuts({Clips}){return Clips[0].Segments}'+
  '\nclass CutPreview{constructor(c,f,fit,a,d,report){this.end=Math.round(c[0].Length*30);this.report=report}seek(frame,playing){this.report(frame,playing,"")}close(){}}\n'
-const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position})')
+const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position})')
 async function test(){
  assert.ok(await code.ready)
  await code.loadFiles(['a','b'].map(x=>new File(['sample'],x+'.mp4',{type:'video/mp4'})))
@@ -253,6 +257,89 @@ async function test(){
  console.log('PASS: import success, failure, cancellation, repeat import, save and reopen')
  console.log('PASS: static sticker controls, saved position and switching effects')
  console.log('PASS: drag sticker, resize, cancel, multiple layers, save and batch')
+ // Save a complete sticker and a separate effect, then discard the source clip.
+ const library=get('stickerLibrary'),rows=()=>get('libraryItems').querySelectorAll('.libraryItem')
+ const store=async(name,button)=>{
+   await get('saveToLibrary').onclick()
+   assert.ok(library.open&&!get('librarySave').hidden)
+   get('libraryName').value=name
+   await get(button).onclick()
+   assert.match(get('libraryStatus').textContent,/已存入贴纸库/)
+   get('closeLibrary').click()
+ }
+ get('editStickers').click()
+ await store('透明标识','storeSticker')
+ get('stickerDelete').click();get('stickerDelete').click()
+ dom.querySelector('[data-mode=heartbeat]').click()
+ fill('stickerSizeValue',41);fill('stickerToValue',15)
+ await store('星星','storeSticker')
+ dom.querySelector('[data-mode=blink]').click()
+ fill('pulseVisible',.42);fill('pulseHidden',.32);fill('pulseFadeIn',.15)
+ await store('闪一下 <b>','storeEffect')
+ get('stickerCancel').click()
+ get('clear').click()
+ await code.loadFiles([new File(['new'],'next.mp4',{type:'video/mp4'})])
+ get('editStickers').click()
+ assert.ok(get('saveToLibrary').hidden)
+ await get('openLibrary').onclick()
+ assert.equal(rows().length,3)
+ assert.equal(rows()[0].querySelector('b').textContent,'闪一下 <b>')
+ assert.equal(rows()[0].querySelector('img'),null)
+ assert.ok(rows()[0].querySelector('button').disabled)
+ globalThis.createImageBitmap=async blob=>{
+   assert.equal(blob.type,'image/png')
+   return require('@napi-rs/canvas').loadImage(Buffer.from(await blob.arrayBuffer()))
+ }
+ await rows()[1].querySelector('.primary').onclick()
+ assert.ok(!library.open)
+ assert.equal(get('stickerPick').children.length,1)
+ assert.equal(+get('stickerSizeValue').value,41)
+ assert.equal(+get('stickerToValue').value,15)
+ assert.equal(+get('pulseRise').value,.15)
+ get('stickerSave').click()
+ const saved=art()[0]
+ assert.equal(saved.X,.6)
+ assert.equal(saved.Ease,'heartbeat')
+ get('editStickers').click()
+ get('stickerCenter').click()
+ await get('openLibrary').onclick()
+ rows()[0].querySelector('button').click()
+ assert.equal(+get('pulseVisible').value,.42)
+ fill('pulseVisible',.7)
+ get('stickerSave').click()
+ assert.equal(art()[0].Image,saved.Image)
+ assert.equal(art()[0].X,.5)
+ assert.equal(art()[0].Ease,'blink')
+ assert.equal(art()[0].Motion.Visible,.7)
+ get('editStickers').click()
+ await get('openLibrary').onclick()
+ rows()[0].querySelector('button').click()
+ assert.equal(+get('pulseVisible').value,.42)
+ await get('openLibrary').onclick()
+ await rows()[2].querySelector('.primary').onclick()
+ assert.ok(!library.open)
+ assert.equal(still.getAttribute('aria-pressed'),'true')
+ await get('openLibrary').onclick()
+ await rows()[1].querySelector('.remove').onclick()
+ assert.equal(rows().length,2)
+ get('closeLibrary').click()
+ get('stickerSave').click()
+ assert.equal(art().length,2)
+ assert.equal(art()[0].Image,saved.Image)
+ assert.equal(art()[1].Ease,'static')
+ // Simulate blocked local storage. Temporary presets must be clearly labelled.
+ get('editStickers').click()
+ globalThis.indexedDB=undefined
+ await get('saveToLibrary').onclick()
+ assert.match(get('libraryStorage').textContent,/仅在本页有效/)
+ await get('storeEffect').onclick()
+ assert.match(get('libraryStatus').textContent,/暂存/)
+ get('closeLibrary').click()
+ await get('openLibrary').onclick()
+ assert.equal(rows().length,1)
+ get('closeLibrary').click()
+ get('stickerCancel').click()
+ console.log('PASS: persistent sticker and effect presets across videos, independent edits, removal and temporary storage')
  get('clear').click()
  assert.ok(!get('empty').hidden)
  console.log('PASS: segment controls, preview sequence, batch, validation and deletion')
