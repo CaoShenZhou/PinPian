@@ -93,7 +93,7 @@ el('editStickers').onclick=()=>{
     el('stickerSeek').max=player.end-1;
     el('stickerPart').textContent=c.Name+' · 第 '+(c.Active+1)+' 段 · '+p.Speed+'×';
     el('stickerError').hidden=true;
-    el('stickerSave').disabled=el('importSticker').disabled=false;
+    setStickerImporting(false);
     stickerDialog.showModal();refreshStickers();seekSticker(0)
   }catch(e){
     if(studio)closeStudio(false);
@@ -181,10 +181,14 @@ function addSticker(bitmap,name){
   refreshStickers();seekSticker(0)
 }
 el('importSticker').onclick=()=>{pauseSticker();el('stickerFile').click()};
+function setStickerImporting(busy){
+  el('stickerSave').disabled=el('importSticker').disabled=busy;
+  el('importSticker').textContent=busy?'读取图片中…':'＋ 导入图片'
+}
 el('stickerFile').onchange=async e=>{
   const file=e.target.files[0],owner=studio;e.target.value='';
   if(!file||!owner)return;
-  el('stickerSave').disabled=el('importSticker').disabled=true;
+  setStickerImporting(true);
   try{
     if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('格式不支持');
     const bitmap=await createImageBitmap(file);
@@ -203,6 +207,9 @@ el('stickerFile').onchange=async e=>{
       el('stickerError').textContent='图片无法读取，请选择 PNG、JPG 或 WebP 图片。';
       el('stickerError').hidden=false
     }
+  }finally{
+    // A cancelled import may finish after the user opens another editor.
+    if(studio===owner)setStickerImporting(false)
   }
 };
 for(const button of document.querySelectorAll('[data-shape]'))button.onclick=()=>{

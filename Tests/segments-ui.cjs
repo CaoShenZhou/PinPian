@@ -168,7 +168,15 @@ async function test(){
  let closed=false
  external.close=()=>{closed=true}
  globalThis.createImageBitmap=async()=>external
- await get('stickerFile').onchange({target:{files:[new File(['test'],'logo.png',{type:'image/png'})]}})
+ const importLogo=()=>get('stickerFile').onchange({target:{files:[new File(['test'],'logo.png',{type:'image/png'})]}})
+ const checkImportState=busy=>{
+   assert.equal(get('stickerSave').disabled,busy,'save button disabled state')
+   assert.equal(get('importSticker').disabled,busy,'import button disabled state')
+ }
+ const pending=importLogo()
+ checkImportState(true)
+ await pending
+ checkImportState(false)
  assert.equal(get('stickerPick').children.length,1)
  assert.match(get('stickerPick').textContent,/logo.png/)
  get('stickerCancel').click()
@@ -209,6 +217,40 @@ async function test(){
  assert.ok(!get('timingFields').hidden&&!get('pulseChart').hidden)
  get('stickerCancel').click()
  assert.equal(art()[0].Ease,'static')
+ get('editStickers').click()
+ globalThis.createImageBitmap=async()=>{throw Error('invalid image')}
+ await importLogo()
+ checkImportState(false)
+ assert.ok(!get('stickerError').hidden)
+ // A late completion from a cancelled dialog must not re-enable a new import.
+ let finishOld,finishNew
+ globalThis.createImageBitmap=()=>new Promise(resolve=>{finishOld=resolve})
+ const oldLoad=importLogo()
+ get('stickerCancel').click()
+ get('editStickers').click()
+ globalThis.createImageBitmap=()=>new Promise(resolve=>{finishNew=resolve})
+ const newLoad=importLogo()
+ closed=false
+ finishOld(external)
+ await oldLoad
+ assert.ok(closed)
+ checkImportState(true)
+ finishNew(createCanvas(48,24))
+ await newLoad
+ checkImportState(false)
+ globalThis.createImageBitmap=async()=>Object.assign(createCanvas(1500,500),{close(){}})
+ await importLogo()
+ checkImportState(false)
+ assert.equal(get('stickerPick').children.length,3)
+ still.click()
+ get('stickerSave').click()
+ assert.ok(!dialog.open)
+ assert.equal(art().length,3)
+ get('editStickers').click()
+ assert.match(get('stickerPick').lastChild.textContent,/logo.png/)
+ assert.equal(still.getAttribute('aria-pressed'),'true')
+ get('stickerCancel').click()
+ console.log('PASS: import success, failure, cancellation, repeat import, save and reopen')
  console.log('PASS: static sticker controls, saved position and switching effects')
  console.log('PASS: drag sticker, resize, cancel, multiple layers, save and batch')
  get('clear').click()
