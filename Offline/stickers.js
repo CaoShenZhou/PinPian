@@ -94,7 +94,7 @@ el('editStickers').onclick=()=>{
     el('stickerSeek').max=player.end-1;
     el('stickerPart').textContent=c.Name+' · 第 '+(c.Active+1)+' 段 · '+p.Speed+'×';
     el('stickerError').hidden=true;
-    setStickerImporting(false);
+    setStickerImporting(null);
     stickerDialog.showModal();refreshStickers();seekSticker(0)
   }catch(e){
     if(studio)closeStudio(false);
@@ -198,7 +198,7 @@ function cancelStickerUrl(){
   if(studio?.download){
     studio.download.abort();
     studio.download=null;
-    setStickerImporting(false)
+    setStickerImporting(null)
   }
   showStickerUrl(false)
 }
@@ -209,12 +209,14 @@ stickerUrl.onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();el('loadStickerUrl').click()}
 };
 el('importSticker').onclick=()=>{pauseSticker();showStickerUrl(false);el('stickerFile').click()};
-function setStickerImporting(busy){
-  el('stickerSave').disabled=el('importSticker').disabled=busy;
+function setStickerImporting(source){
+  const busy=!!source;
+  el('stickerSave').disabled=el('importSticker').disabled=el('pasteSticker').disabled=busy;
+  el('pasteSticker').textContent=source==='clipboard'?'正在读取…':'从剪贴板导入';
   el('openLibrary').disabled=el('saveToLibrary').disabled=busy;
   el('openStickerUrl').disabled=stickerUrl.disabled=el('loadStickerUrl').disabled=busy;
-  el('importSticker').textContent=busy&&urlPanel.hidden?'读取图片中…':'＋ 导入图片';
-  el('loadStickerUrl').textContent=busy&&!urlPanel.hidden?'导入中…':'导入'
+  el('importSticker').textContent=source==='file'?'读取图片中…':'＋ 导入图片';
+  el('loadStickerUrl').textContent=source==='url'?'导入中…':'导入'
 }
 function stickerImportError(message){
   el('stickerError').textContent=message;
@@ -236,24 +238,80 @@ el('stickerFile').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
   return importStickerFile(file)
 };
-stickerUrl.onpaste=e=>{
-  const file=e.clipboardData?.files?.[0];
-  if(!file?.type.startsWith('image/'))return;
-  e.preventDefault();
-  return importStickerFile(file)
+const stickerFormats=['image/png','image/jpeg','image/webp'];
+function stickerLink(text){
+  try{
+    const url=new URL(text.trim());
+    if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password)return url
+  }catch{}
+}
+function previewClipboardLink(text){
+  // Pasting text alone must never send a network request.
+  if(!stickerLink(text))return false;
+  showStickerUrl(true);
+  stickerUrl.value=text.trim();
+  return true
+}
+function pasteSticker(e){
+  if(!studio||!stickerDialog.open||el('stickerLibrary').open||el('pasteSticker').disabled)return;
+  const data=e.clipboardData;
+  if(!data)return;
+  const images=Array.from(data.files||[]).filter(f=>f.type.startsWith('image/'));
+  if(!images.length){
+    const item=Array.from(data.items||[]).find(i=>i.kind==='file'&&i.type.startsWith('image/'));
+    const file=item?.getAsFile();
+    if(file)images.push(file)
+  }
+  if(images.length){
+    e.preventDefault();
+    return importStickerFile(images.find(f=>stickerFormats.includes(f.type))||images[0])
+  }
+  // Let inputs handle normal text, including a URL pasted into the address field.
+  if(e.target.isContentEditable||['INPUT','TEXTAREA'].includes(e.target.tagName))return;
+  if(previewClipboardLink(data.getData('text/plain')))e.preventDefault()
+}
+document.addEventListener('paste',pasteSticker);
+
+async function readStickerClipboard(){
+  const items=await navigator.clipboard.read();
+  for(const item of items){
+    const type=item.types.find(t=>stickerFormats.includes(t));
+    if(type)return item.getType(type)
+  }
+  const text=items.find(item=>item.types.includes('text/plain'));
+  return text?(await text.getType('text/plain')).text():''
+}
+el('pasteSticker').onclick=async()=>{
+  const owner=studio;
+  if(!owner||el('pasteSticker').disabled)return;
+  pauseSticker();
+  el('stickerError').hidden=true;
+  setStickerImporting('clipboard');
+  let content;
+  try{
+    content=await readStickerClipboard()
+  }catch{
+    if(studio===owner)stickerImportError('浏览器无法读取剪贴板，请在编辑贴纸窗口按 ⌘V 或 Ctrl+V 粘贴。');
+    return
+  }finally{
+    if(studio===owner)setStickerImporting(null)
+  }
+  if(studio!==owner)return;
+  if(typeof content!=='string')return importStickerFile(content);
+  if(!previewClipboardLink(content))stickerImportError('剪贴板里没有可用的图片。请先复制 PNG、JPG、WebP 图片、截图或图片网址。')
 };
 async function importStickerFile(file){
   const owner=studio;
   if(!file||!owner||el('importSticker').disabled)return;
-  showStickerUrl(false);
-  setStickerImporting(true);
+  pauseSticker();showStickerUrl(false);
+  setStickerImporting('file');
   try{
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('格式不支持');
+    if(!stickerFormats.includes(file.type))throw Error('格式不支持');
     await decodeSticker(file,file.name||'粘贴的图片',owner)
   }catch{
     if(studio===owner)stickerImportError('图片无法读取，请选择 PNG、JPG 或 WebP 图片。')
   }finally{
-    if(studio===owner)setStickerImporting(false)
+    if(studio===owner)setStickerImporting(null)
   }
 }
 async function downloadSticker(url,signal){
@@ -283,9 +341,8 @@ async function downloadSticker(url,signal){
 el('loadStickerUrl').onclick=async()=>{
   const owner=studio;
   if(!owner||el('loadStickerUrl').disabled)return;
-  let url;
-  try{url=new URL(stickerUrl.value.trim())}catch{}
-  if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password){
+  const url=stickerLink(stickerUrl.value);
+  if(!url){
     stickerImportError('请输入以 https:// 或 http:// 开头的图片直链，请勿包含账号或密码。');
     return
   }
@@ -295,7 +352,7 @@ el('loadStickerUrl').onclick=async()=>{
   owner.download=request;
   const timeout=setTimeout(()=>request.abort(),20000);
   el('stickerError').hidden=true;
-  setStickerImporting(true);
+  setStickerImporting('url');
   try{
     const blob=await downloadSticker(url,request.signal);
     clearTimeout(timeout);
@@ -306,11 +363,11 @@ el('loadStickerUrl').onclick=async()=>{
   }catch(error){
     if(owner.download!==request)return;
     stickerImportError(request.signal.aborted?'下载超时，请稍后重试。':
-      error instanceof TypeError?'无法下载，请检查网络。若网站限制跨域读取，请复制图片本身，粘贴到网址框。':error.message)
+      error instanceof TypeError?'无法下载，请检查网络。若网站限制跨域读取，请复制图片本身，再点「从剪贴板导入」。':error.message)
   }finally{
     clearTimeout(timeout);
     request.abort();
-    if(owner.download===request){owner.download=null;setStickerImporting(false)}
+    if(owner.download===request){owner.download=null;setStickerImporting(null)}
   }
 };
 for(const button of document.querySelectorAll('[data-shape]'))button.onclick=()=>{

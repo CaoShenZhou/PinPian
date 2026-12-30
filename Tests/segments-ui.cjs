@@ -36,7 +36,7 @@ for(const id of ['stickerDialog','stickerLibrary']){
 const support=fs.readFileSync('Offline/export.js','utf8').split('function mediaInput')[0]+
  '\nfunction previewCuts({Clips}){return Clips[0].Segments}'+
  '\nclass CutPreview{constructor(c,f,fit,a,d,report){this.end=Math.round(c[0].Length*30);this.report=report}seek(frame,playing){this.report(frame,playing,"")}close(){}}\n'
-const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position})')
+const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position,pasteSticker})')
 async function test(){
  assert.ok(await code.ready)
  await code.loadFiles(['a','b'].map(x=>new File(['sample'],x+'.mp4',{type:'video/mp4'})))
@@ -176,6 +176,7 @@ async function test(){
  const checkImportState=busy=>{
    assert.equal(get('stickerSave').disabled,busy,'save button disabled state')
    assert.equal(get('importSticker').disabled,busy,'import button disabled state')
+   assert.equal(get('pasteSticker').disabled,busy,'clipboard button disabled state')
  }
  const pending=importLogo()
  checkImportState(true)
@@ -244,9 +245,69 @@ async function test(){
  }
  get('openStickerUrl').click()
  const clipFile=new File([source.toBuffer('image/png')],'clip.png',{type:'image/png'})
- await addr.onpaste({clipboardData:{files:[clipFile]},preventDefault(){}})
+ const pasteButton=get('pasteSticker')
+ const paste=async(target,files=[],text='')=>{
+   let handled=false
+   await code.pasteSticker({target,clipboardData:{files,getData:()=>text},preventDefault(){handled=true}})
+   return handled
+ }
+ assert.ok(await paste(addr,[clipFile]))
  assert.match(get('stickerPick').lastChild.textContent,/clip.png$/)
  assert.ok(panel.hidden)
+ const imageItem={types:['image/png'],getType:async()=>new Blob([clipFile],{type:'image/png'})}
+ const urlItem={types:['text/plain'],getType:async()=>new Blob(['https://example.org/sticker.png'])}
+ const before=get('stickerPick').children.length
+ navigator.clipboard={read:async()=>[urlItem,imageItem]}
+ const reading=pasteButton.onclick()
+ checkImportState(true)
+ await reading
+ checkImportState(false)
+ assert.equal(get('stickerPick').children.length,before+1)
+ assert.match(get('stickerPick').lastChild.textContent,/粘贴的图片$/)
+ assert.ok(panel.hidden)
+ let requests=0
+ globalThis.fetch=()=>{requests++;throw TypeError('unexpected download')}
+ navigator.clipboard.read=async()=>[urlItem]
+ await pasteButton.onclick()
+ assert.ok(!panel.hidden)
+ assert.equal(addr.value,'https://example.org/sticker.png')
+ assert.ok(!await paste(addr,[],'https://example.org/other.png'))
+ assert.ok(!await paste(get('stickerSizeValue'),[],'35'))
+ get('cancelStickerUrl').click()
+ assert.ok(await paste(layer,[],'https://example.org/a.jpg'))
+ assert.equal(addr.value,'https://example.org/a.jpg')
+ assert.equal(requests,0)
+ get('cancelStickerUrl').click()
+ navigator.clipboard.read=async()=>[]
+ await pasteButton.onclick()
+ assert.match(get('stickerError').textContent,/没有可用/)
+ checkImportState(false)
+ navigator.clipboard.read=async()=>{throw new DOMException('denied','NotAllowedError')}
+ await pasteButton.onclick()
+ assert.match(get('stickerError').textContent,/Ctrl\+V/)
+ checkImportState(false)
+ assert.ok(await paste(layer,[clipFile]))
+ assert.equal(get('stickerPick').children.length,before+2)
+ assert.ok(get('stickerError').hidden)
+ const item={kind:'file',type:'image/png',getAsFile:()=>clipFile}
+ await code.pasteSticker({target:layer,clipboardData:{items:[item]},preventDefault(){}})
+ assert.equal(get('stickerPick').children.length,before+3)
+ await get('openLibrary').onclick()
+ assert.ok(!await paste(get('libraryName'),[clipFile]))
+ get('closeLibrary').click()
+ let releaseRead
+ navigator.clipboard.read=()=>new Promise(resolve=>{releaseRead=resolve})
+ const late=pasteButton.onclick()
+ checkImportState(true)
+ get('stickerCancel').click()
+ assert.ok(!await paste(layer,[clipFile]))
+ get('editStickers').click()
+ releaseRead([imageItem])
+ await late
+ checkImportState(false)
+ assert.equal(get('stickerPick').children.length,1)
+ delete navigator.clipboard
+ console.log('PASS: clipboard button, image priority, URL confirmation, permission fallback, paste scope and late completion')
  globalThis.fetch=originalFetch
  get('stickerCancel').click()
  assert.equal(art().length,1)
