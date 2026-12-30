@@ -120,8 +120,21 @@ async function run(){
  send({Op:'part',ID:1,Index:1})
  const mixed=send({Op:'speed',ID:1,Rate:'0.5'})
  assert.equal(mixed.Duration,5)
- await require('./preview.cjs')(multi,records,mixed)
- const sped=await combine(mixed,records,new AbortController().signal,()=>{})
+ const sticker=createCanvas(100,100)
+ const ink=sticker.getContext('2d')
+ ink.fillStyle='#ff00ff';ink.fillRect(0,0,100,100);ink.clearRect(0,0,30,30)
+ stickerAssets.set(1,{bitmap:sticker,name:'test'})
+ const layer={Image:1,X:.68,Y:.18,Size:40,To:0,Delay:.25,Duration:1,Ease:'linear'}
+ const decorated=send({Op:'stickers',ID:1,Stickers:[layer]})
+ assert.equal(decorated.Clips[0].Segments[0].Stickers,null)
+ assert.deepEqual(decorated.Clips[0].Segments[1].Stickers,[layer])
+ for(const [Ease,width] of [['static',40],['linear',30],['in',37.5],['out',22.5],['smooth',33.75]]){
+   const box=stickerBox({...layer,Ease},.5,2,100,200)
+   assert.equal(box.w,width)
+   assert.equal(box.x+box.w/2,68)
+ }
+ await require('./preview.cjs')(multi,records,decorated)
+ const sped=await combine(decorated,records,new AbortController().signal,()=>{})
  fs.writeFileSync('.build/speed-go-output.mp4',new Uint8Array(await sped.file.arrayBuffer()))
  const speedInput=mediaInput(sped.file)
  const speedFrames=new Mediabunny.CanvasSink(await speedInput.getPrimaryVideoTrack())
@@ -131,6 +144,14 @@ async function run(){
    const [r,g,b]=frame.canvas.getContext('2d').getImageData(360,640,1,1).data
    assert.equal(r>160&&g>150?'yellow':r>160?'red':g>160?'green':b>160?'blue':'unknown',expected)
  }
+ // Absolute output times on the slowed second cut, including a cleared corner.
+ for(const [time,x,y,visible] of [[.7,.68,.18,false],[1.1,.81,.18,true],[1.1,.53,.1,false],
+   [1.75,.81,.18,false],[1.75,.68,.18,true],[2.6,.68,.18,false],[3.25,.68,.18,false]]){
+   const frame=await speedFrames.getCanvas(time)
+   const [r,g,b]=frame.canvas.getContext('2d').getImageData(Math.round(x*720),Math.round(y*1280),1,1).data
+   assert.equal(r>165&&g<95&&b>165,visible,'sticker pixel at '+time+' / '+x+' / '+y)
+ }
+ console.log('Sticker export PASS: transparency, position, shrink, disappearance and cut boundary')
  const speedSamples=new Float32Array(5*48000)
  for await(const {buffer,timestamp:t} of new Mediabunny.AudioBufferSink(await speedInput.getPrimaryAudioTrack()).buffers()){
    const begin=Math.round(t*48000)

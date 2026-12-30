@@ -88,9 +88,17 @@ module.exports=async function testPreview(plan,files,mixed){
  get('reviewNext').click()
  await until(()=>sped.frame>=40)
  assert.equal(color(),'red')
+ const magenta=(x)=>{
+   const [r,g,b]=context.getImageData(Math.round(x*360),115,1,1).data
+   return r>165&&g<95&&b>165
+ }
+ assert.ok(magenta(.81))
+ await until(()=>sped.frame>=53)
+ assert.ok(!magenta(.81)&&magenta(.68))
  assert.match(get('reviewSource').textContent,/0.5×/)
  get('reviewSeek').value=74;get('reviewSeek').oninput()
  await until(()=>sped.frame>=76)
+ assert.ok(!magenta(.68))
  assert.equal(color(),'red')
  get('reviewBack').click()
  globalThis.state=plan

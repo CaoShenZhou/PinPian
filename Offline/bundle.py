@@ -21,6 +21,7 @@ for key,val in {
 '__BUNNY__':lib,'__RUNTIME__':(go/'lib/wasm/wasm_exec.js').read_text(encoding='utf-8'),
 '__EXPORT__':(root/'export.js').read_text(encoding='utf-8'),'__EDITOR__':(root/'editor.js').read_text(encoding='utf-8'),
 '__PREVIEW__':(root/'preview.js').read_text(encoding='utf-8'),
+'__STICKERS__':(root/'stickers.js').read_text(encoding='utf-8'),
 '__WASM__':base64.b64encode((build/'editor.wasm').read_bytes()).decode()
 }.items():
     assert key in out

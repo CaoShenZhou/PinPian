@@ -1,6 +1,33 @@
 const M = Mediabunny;
 const SAMPLE_RATE = 48000, FPS = 30, MAX_SIZE = 100_000_000;
 const MIN_VIDEO = 516000, MIN_AUDIO = 64000;
+// Bitmap pixels stay in memory. Timeline edits only move the image key and
+// normalized layout, shared by the interactive overlay, preview and encoder.
+const stickerAssets=new Map();
+function stickerBox(s,time,length,width,height){
+  const image=stickerAssets.get(s.Image).bitmap;
+  // Reach the final size on a visible frame even for a clip shortened by retiming.
+  const last=Math.max(0,(Math.round(length*FPS)-1)/FPS);
+  const delay=Math.min(s.Delay,Math.max(0,last-1/FPS));
+  const duration=Math.min(s.Duration,last-delay);
+  let t=Math.max(0,Math.min(1,(time-delay)/Math.max(.001,duration)));
+  switch(s.Ease){
+    case 'static': t=0;break;
+    case 'in': t*=t;break;
+    case 'out': t=1-(1-t)**2;break;
+    case 'smooth': t=t*t*(3-2*t);break
+  }
+  const scale=Math.min(width/image.width,height/image.height)/100;
+  const size=(s.Size+(s.To-s.Size)*t)*scale;
+  const w=image.width*size,h=image.height*size;
+  return {x:s.X*width-w/2,y:s.Y*height-h/2,w,h}
+}
+function paintStickers(ctx,stickers,time,length){
+  for(const s of stickers){
+    const {x,y,w,h}=stickerBox(s,time,length,ctx.canvas.width,ctx.canvas.height);
+    if(w>0&&h>0)ctx.drawImage(stickerAssets.get(s.Image).bitmap,x,y,w,h)
+  }
+}
 function mediaInput(file) {
   return new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
 }
@@ -154,7 +181,9 @@ async function addVideo(track,source,clip,ctx,signal,report,fit,skip=0) {
   for await(const frame of sink.canvasesAtTimestamps(times())){
     assertActive(signal);
     if(!frame)throw Error('该片段没有可用画面');
+    ctx.clearRect(0,0,width,height);
     ctx.drawImage(frame.canvas,0,0,width,height);
+    if(clip.Stickers?.length)paintStickers(ctx,clip.Stickers,i/FPS,clip.Length);
     await source.add((frame0+i)/FPS,1/FPS,{keyFrame:i%60===0});
     i++;
     if(i%5===0||i===n)report(clip.Offset+i*length/n);

@@ -56,8 +56,8 @@ article{padding:18px 22px;display:flex;flex-direction:column;gap:12px}
 article>.row{min-height:22px;padding:0}
 .dim{color:var(--gray);font-size:13px;white-space:nowrap}
 #screen{position:relative;flex:1;min-height:245px;overflow:hidden;border-radius:10px;background:#13161b;display:grid;place-items:center;container-type:size}
-video{display:block;width:auto;aspect-ratio:9/16;height:100%;max-width:100%;position:absolute;object-fit:contain;cursor:pointer;background:#000;outline:1px solid #40474d}
-@supports(width:1cqh){video{width:min(100cqw,56.25cqh);height:auto}}
+video,#clipStickers{display:block;width:auto;aspect-ratio:9/16;height:100%;max-width:100%;position:absolute;object-fit:contain;cursor:pointer;background:#000;outline:1px solid #40474d}
+@supports(width:1cqh){video,#clipStickers{width:min(100cqw,56.25cqh);height:auto}}
 video.crop{object-fit:cover}
 #fit{background:#292f35;border:1px solid #394044;border-radius:7px;font-size:12px;color:var(--mint);padding:5px 7px;cursor:pointer}
 #size{margin-left:auto}
@@ -136,6 +136,34 @@ footer .buttons{flex-wrap:wrap}
 #review button{padding:0 12px}
 #reviewPlay{min-width:85px}
 @media(max-width:520px){#review .row{flex-wrap:wrap;gap:5px}#review button{padding:0 8px}#settings{display:none}}
+#clipStickers{background:transparent;pointer-events:none;outline:none}
+#editStickers{font-size:13px;height:30px;padding:0 10px;border-radius:7px;color:var(--mint);background:#283e3a}
+.part button.decorated:after{content:"✦";font-size:10px;margin-left:3px}
+#stickerDialog{width:min(820px,96vw);max-height:96vh;padding:18px 22px;text-align:left}
+#stickerDialog .row{padding:0;min-height:32px}
+#stickerDialog h2{margin:0;font-size:18px;white-space:nowrap}
+#stickerGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,1fr);gap:22px;margin-top:14px}
+#stickerStudio{background:#111418;border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center}
+#stickerStage{position:relative;width:min(100%,max(150px,calc(56.25dvh - 140px)));aspect-ratio:9/16;background:#000;overflow:hidden}
+#stickerStage canvas{position:absolute;inset:0;width:100%;height:100%}
+#stickerLayer{touch-action:none;cursor:grab}
+#stickerLayer:active{cursor:grabbing}
+#stickerStudio .row{width:100%;gap:6px;flex-wrap:wrap}
+#stickerStudio button,#stickerOptions button{height:32px;font-size:13px;padding:0 10px;border-radius:7px}
+#stickerOptions{display:flex;flex-direction:column;gap:12px;min-width:0}
+#stickerOptions .buttons{margin:0;justify-content:flex-start;gap:6px;flex-wrap:wrap}
+#stickerOptions .symbol{font-size:18px;min-width:36px;padding:0 7px}
+#stickerOptions label{display:flex;align-items:center;gap:10px;font-size:13px;white-space:nowrap}
+#stickerOptions select,#stickerOptions input[type=number]{font:inherit;background:#12161a;color:var(--text);border:1px solid #455158;border-radius:7px;height:34px;min-width:0;padding:0 8px;flex:1}
+#stickerOptions input[type=range],#stickerSeek{min-width:0;width:100%;accent-color:var(--mint);margin:0}
+#stickerOptions output{color:var(--mint);min-width:40px;text-align:right}
+#stickerOptions p,#stickerStudio p{font-size:12px;line-height:1.55}
+#stickerControls,#shrinkOptions{display:grid;gap:13px;min-width:0}
+#stickerControls{border-top:1px solid var(--border);padding-top:14px}
+#stickerOptions .stickerActions{margin-top:auto;justify-content:flex-end}
+#stickerDelete{color:var(--red)}
+#stickerStatus:empty{display:none}
+@media(max-width:680px){#stickerGrid{grid-template-columns:1fr;gap:12px}#stickerDialog{padding:13px}#stickerStage{width:min(100%,23dvh)}article>.row{flex-wrap:wrap}#size{display:none}}
 </style>
 <body>
 <main>
@@ -149,12 +177,12 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button class="primary" data-dir disabled>选择文件夹</button><button data-file disabled>选择视频</button></div>
 <small id="boot">正在加载本地剪辑工具…</small>
 </section>
-<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.3.0</span></div>
+<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.4.0</span></div>
 <section id="workspace" hidden>
 <aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p>按列表顺序合并，可用上下箭头调整</p></aside>
 <article>
-<div class="row"><b class="name" id="name"></b><span class="dim" id="size"></span><select id="fit" aria-label="全部片段的画面适配方式" title="应用到全部片段"><option value="contain">保留全画面</option><option value="cover">居中裁切铺满</option></select></div>
-<div id="screen"><video id="video" preload="metadata" playsinline></video></div>
+<div class="row"><b class="name" id="name"></b><span class="dim" id="size"></span><button id="editStickers" title="编辑当前片段的贴纸">＋ 贴纸</button><select id="fit" aria-label="全部片段的画面适配方式" title="应用到全部片段"><option value="contain">保留全画面</option><option value="cover">居中裁切铺满</option></select></div>
+<div id="screen"><video id="video" preload="metadata" playsinline></video><canvas id="clipStickers" width="360" height="640" hidden></canvas></div>
 <div class="toolbar"><button id="play" title="预览片段（空格）">▶</button><b id="now">00:00.00</b><span class="dim" id="duration"></span><button id="playParts" class="link" hidden title="按片段顺序连续预览当前视频">连播本视频</button><b id="kept"></b></div>
 <div id="bar"><div id="otherRanges"></div><div id="range"></div><div class="handle" id="left">Ⅰ</div><div class="handle" id="right">Ⅰ</div><div id="cursor"></div></div>
 <div class="limits"><span>0 秒</span><span id="limit"></span></div>
@@ -179,6 +207,36 @@ footer .buttons{flex-wrap:wrap}
 </main>
 <input id="dir" type="file" webkitdirectory multiple hidden><input id="files" type="file" multiple accept="video/*,.mov,.m4v,.mp4,.webm,.mkv" hidden>
 <div id="drop" hidden>松开以添加视频</div>
+<dialog id="stickerDialog" aria-labelledby="stickerTitle">
+<div class="row"><h2 id="stickerTitle">编辑贴纸</h2><span class="name dim" id="stickerPart"></span></div>
+<div id="stickerGrid">
+<div id="stickerStudio">
+<div id="stickerStage"><canvas id="stickerFrame" width="360" height="640"></canvas><canvas id="stickerLayer" width="720" height="1280" aria-label="拖动贴纸调整位置" tabindex="0"></canvas></div>
+<div class="row"><button id="stickerPlay">播放</button><span class="dim" id="stickerTime"></span><button class="link" id="stickerRewind">回到开头</button></div>
+<input id="stickerSeek" aria-label="片段播放位置" type="range" min="0" value="0" step="1">
+<p role="status" id="stickerStatus"></p>
+</div>
+<div id="stickerOptions">
+<div class="buttons"><button id="importSticker">＋ 导入图片</button><button class="symbol" data-shape="star" title="添加星星">⭐</button><button class="symbol" data-shape="heart" title="添加爱心">❤️</button><button class="symbol" data-shape="arrow" title="添加箭头">↗️</button></div>
+<input id="stickerFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<p>支持透明 PNG、JPG 和 WebP。拖动画面中的贴纸调整位置，点击贴纸后可用方向键微调。</p>
+<p class="error" id="stickerError" role="alert" hidden></p>
+<div id="stickerControls" hidden>
+<div class="row"><label style="flex:1;min-width:0">贴纸<select id="stickerPick"></select></label><button id="stickerDelete" class="link">删除</button></div>
+<label>初始大小<input id="stickerSize" type="range" min="3" max="100" step="1"><output id="stickerSizeValue"></output></label>
+<label>缩小方式<select id="stickerEase"><option value="static">固定大小</option><option value="linear">匀速缩小</option><option value="out">先快后慢</option><option value="in">先慢后快</option><option value="smooth">两端平滑</option></select></label>
+<div id="shrinkOptions">
+<label>结束大小<input id="stickerTo" type="range" min="0" step="1"><output id="stickerToValue"></output></label>
+<label>开始缩小<input id="stickerDelay" type="number" min="0" step="0.01">秒</label>
+<label>缩小用时<input id="stickerDuration" type="number" min="0.01" step="0.01">秒</label>
+<p>从本段开头计时，按变速后的秒数计算。结束大小设为 0% 可让贴纸消失。超出片尾的动画会缩短。</p>
+</div>
+<div class="buttons"><button id="stickerTest" style="color:var(--mint)">▶ 试播缩小</button><button id="stickerCenter">居中</button><button id="stickerRaise">置于顶层</button></div>
+</div>
+<div class="buttons stickerActions"><button id="stickerCancel">取消</button><button class="primary" id="stickerSave">保存贴纸</button></div>
+</div>
+</div>
+</dialog>
 <dialog id="review" aria-labelledby="reviewTitle">
 <div class="row"><h2 id="reviewTitle">成片预览</h2><span class="dim" id="reviewFit"></span><button id="reviewBack" class="link">返回编辑 ✕</button></div>
 <div id="reviewScreen"><canvas id="reviewCanvas" width="360" height="640" aria-label="竖版成片预览"></canvas><span id="reviewStatus" role="status"></span></div>
@@ -188,7 +246,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button id="reviewPrev">上一段</button><button class="primary" id="reviewPlay" autofocus>暂停</button><button id="reviewNext">下一段</button></div>
 </dialog>
 <dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
-<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
+<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速和贴纸替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。在竖版画面内拖动贴纸，可设定初始和结束大小、开始时间、缩小用时和缩小方式。点「保存贴纸」后即可预览并导出。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
 <details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
 __PINPIAN_LICENSE__
 
@@ -205,4 +263,5 @@ __MB_LICENSE__</pre></details>
 __EXPORT__
 __EDITOR__
 __PREVIEW__
+__STICKERS__
 </script></body></html>

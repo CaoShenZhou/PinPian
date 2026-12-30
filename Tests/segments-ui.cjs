@@ -18,7 +18,20 @@ get('box').showModal=()=>{get('box').open=true}
 get('box').close=()=>{get('box').open=false}
 Object.assign(media,{currentTime:0,paused:true,seeking:false,load(){},pause(){this.paused=true},play(){this.paused=false;return Promise.resolve()}})
 const src=fs.readFileSync('Offline/editor.js','utf8').replace('__WASM__',fs.readFileSync('.build/editor.wasm').toString('base64'))
-const code=vm.runInThisContext(src+'\n;({ready,loadFiles,getState:()=>state,position})')
+const {createCanvas,Path2D}=require('@napi-rs/canvas')
+Object.assign(globalThis,{Mediabunny:{},AudioContext:class{},Path2D})
+for(const node of dom.querySelectorAll('canvas')){
+ const bitmap=createCanvas(+node.getAttribute('width'),+node.getAttribute('height'))
+ node.getContext=()=>bitmap.getContext('2d')
+}
+const originalCreate=dom.createElement.bind(dom)
+dom.createElement=type=>type==='canvas'?createCanvas(1,1):originalCreate(type)
+get('stickerDialog').showModal=()=>{get('stickerDialog').open=true}
+get('stickerDialog').close=()=>{get('stickerDialog').open=false}
+const support=fs.readFileSync('Offline/export.js','utf8').split('function mediaInput')[0]+
+ '\nfunction previewCuts({Clips}){return Clips[0].Segments}'+
+ '\nclass CutPreview{constructor(c,f,fit,a,d,report){this.end=Math.round(c[0].Length*30);this.report=report}seek(frame,playing){this.report(frame,playing,"")}close(){}}\n'
+const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position})')
 async function test(){
  assert.ok(await code.ready)
  await code.loadFiles(['a','b'].map(x=>new File(['sample'],x+'.mp4',{type:'video/mp4'})))
@@ -107,6 +120,49 @@ async function test(){
  assert.equal(field('start').value,'10')
  get('deletePart').click()
  assert.ok(get('partTools').hidden)
+ const art=()=>code.getState().Clips[0].Segments[0].Stickers
+ const dialog=get('stickerDialog')
+ get('editStickers').click()
+ assert.ok(dialog.open)
+ dom.querySelector('[data-shape=star]').click()
+ const layer=get('stickerLayer')
+ layer.getBoundingClientRect=()=>({left:0,top:0,width:360,height:640})
+ layer.setPointerCapture=()=>{}
+ layer.onpointerdown({pointerId:1,button:0,clientX:180,clientY:320})
+ layer.onpointermove({pointerId:1,clientX:216,clientY:320})
+ layer.onlostpointercapture()
+ get('stickerSize').value=40;get('stickerSize').oninput()
+ get('stickerTo').value=0;get('stickerTo').oninput()
+ get('stickerDelay').value=1.3;get('stickerDelay').onchange()
+ get('stickerTest').click()
+ assert.match(get('stickerTime').textContent,/00:01.00/)
+ get('stickerSave').click()
+ assert.equal(art().length,1)
+ assert.equal(art()[0].X,.6);assert.equal(art()[0].Y,.5)
+ assert.equal(art()[0].Size,40);assert.equal(art()[0].To,0)
+ get('editStickers').click()
+ get('stickerDelete').click()
+ const external=createCanvas(50,25)
+ let closed=false
+ external.close=()=>{closed=true}
+ globalThis.createImageBitmap=async()=>external
+ await get('stickerFile').onchange({target:{files:[new File(['test'],'logo.png',{type:'image/png'})]}})
+ assert.equal(get('stickerPick').children.length,1)
+ assert.match(get('stickerPick').textContent,/logo.png/)
+ get('stickerCancel').click()
+ assert.ok(closed)
+ assert.equal(art().length,1)
+ get('editStickers').click()
+ dom.querySelector('[data-shape=heart]').click()
+ get('stickerSave').click()
+ assert.equal(art().length,2)
+ get('batch').click()
+ assert.deepEqual(art(),code.getState().Clips[1].Segments[0].Stickers)
+ get('editStickers').click()
+ get('stickerDelete').click();get('stickerSave').click()
+ assert.equal(art().length,1)
+ assert.equal(code.getState().Clips[1].Segments[0].Stickers.length,2)
+ console.log('PASS: drag sticker, resize, cancel, multiple layers, save and batch')
  get('clear').click()
  assert.ok(!get('empty').hidden)
  console.log('PASS: segment controls, preview sequence, batch, validation and deletion')

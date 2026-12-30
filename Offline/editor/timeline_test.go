@@ -200,3 +200,33 @@ func TestSpeedLimits(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestStickerEdits(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: 12, Width: 720, Height: 1280}, {ID: 2, Duration: 4, Width: 720, Height: 1280}}})
+	star := Sticker{Image: 3, X: .4, Y: .6, Size: 30, To: 5, Delay: .2, Duration: 1, Ease: "smooth"}
+	s.apply(Action{ID: 1, Op: "stickers", Stickers: []Sticker{star}})
+	s.apply(Action{ID: 1, Op: "trim", Start: "1", End: "8"})
+	s.apply(Action{ID: 1, Op: "speed", Rate: "2"})
+	s.apply(Action{ID: 1, Op: "append"})
+	s.apply(Action{ID: 1, Op: "earlier"})
+	s.apply(Action{ID: 1, Op: "batch"})
+	for _, clip := range s.Clips {
+		last := clip.Segments[len(clip.Segments)-1]
+		if len(last.Stickers) != 1 || last.Stickers[0] != star || last.Speed != 2 {
+			t.Fatal(clip)
+		}
+	}
+	if len(s.Clips[0].Segments[0].Stickers) != 0 {
+		t.Fatal(s)
+	}
+	s.apply(Action{ID: 1, Op: "part", Index: 1})
+	s.apply(Action{ID: 1, Op: "reset"})
+	if s.Clips[0].Segments[1].Stickers[0] != star {
+		t.Fatal(s)
+	}
+	s.apply(Action{ID: 1, Op: "stickers"})
+	if len(s.Clips[0].Segments[1].Stickers) != 0 || s.Clips[1].Segments[0].Stickers[0] != star {
+		t.Fatal(s)
+	}
+}

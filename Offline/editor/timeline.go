@@ -7,7 +7,15 @@ import (
 	"strings"
 )
 
+// Image references a local bitmap kept in the browser, never the file path.
+type Sticker struct {
+	Image                           int
+	X, Y, Size, To, Delay, Duration float64
+	Ease                            string
+}
+
 type Segment struct {
+	Stickers         []Sticker
 	Start, End, Rate string
 	Speed, Length    float64
 	In, Out, Offset  float64
@@ -36,6 +44,7 @@ type Timeline struct {
 	VideoRate, AudioRate, FPS, MaxBytes     int
 }
 type Action struct {
+	Stickers         []Sticker
 	Op               string
 	ID, Index        int
 	Start, End, Rate string
@@ -171,7 +180,7 @@ func (s *Timeline) applyBatch(src Clip) {
 				s.Omitted++
 				continue
 			}
-			part := Segment{Start: p.Start, End: p.End, Rate: p.Rate}
+			part := Segment{Start: p.Start, End: p.End, Rate: p.Rate, Stickers: slices.Clone(p.Stickers)}
 			if dst.Duration < p.Out {
 				s.Short++
 				part.End = display(dst.Duration)
@@ -257,8 +266,12 @@ func (s *Timeline) apply(a Action) {
 			c.Segments[c.Active].End = a.End
 		case "speed":
 			c.Segments[c.Active].Rate = a.Rate
+		case "stickers":
+			c.Segments[c.Active].Stickers = slices.Clone(a.Stickers)
 		case "reset":
-			c.Segments[c.Active] = interval(0, c.Duration)
+			part := interval(0, c.Duration)
+			part.Stickers = c.Segments[c.Active].Stickers
+			c.Segments[c.Active] = part
 		case "batch":
 			s.applyBatch(*c)
 		}
