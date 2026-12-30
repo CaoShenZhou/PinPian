@@ -45,6 +45,21 @@ async function run(){
   const record=await inspect(file);record.file=file;record.meta.ID=index+1;records.set(index+1,record)
   console.log('Read',record.meta,record.audio)
  }
+ // Check fractional seeks, short tail blocks and both ends of the speed range.
+ const audioInput=mediaInput(records.get(1).file)
+ const audioTrack=await audioInput.getPrimaryAudioTrack()
+ for(const speed of [.25,.75,1.1,1.37,2.5,4]){
+   const part={Offset:.3167,In:.125,Out:3.59,Speed:speed,Length:(3.59-.125)/speed}
+   const start=part.Offset+.231
+   let count=0
+   await addAudio(audioTrack,{add:block=>{
+     count+=block.length
+     assert.ok(block.getChannelData(0).every(Number.isFinite))
+   }},part,new AbortController().signal,start)
+   assert.equal(count,Math.round((part.Offset+part.Length)*48000)-Math.round(start*48000))
+ }
+ audioInput.dispose()
+ console.log('Speed range and sample counts PASS')
  const send=a=>JSON.parse(timeline(JSON.stringify(a)))
  send({Op:'add',Clips:[...records.values()].map(r=>r.meta)})
  send({Op:'trim',ID:1,Start:'1.25',End:'2'})
@@ -101,7 +116,36 @@ async function run(){
  send({Op:'earlier',ID:1})
  const multi=send({Op:'trim',ID:2,Start:'0',End:'2'})
  assert.equal(multi.Count,3);assert.equal(multi.Duration,5)
- await require('./preview.cjs')(multi,records)
+ send({Op:'speed',ID:1,Rate:'2'})
+ send({Op:'part',ID:1,Index:1})
+ const mixed=send({Op:'speed',ID:1,Rate:'0.5'})
+ assert.equal(mixed.Duration,5)
+ await require('./preview.cjs')(multi,records,mixed)
+ const sped=await combine(mixed,records,new AbortController().signal,()=>{})
+ fs.writeFileSync('.build/speed-go-output.mp4',new Uint8Array(await sped.file.arrayBuffer()))
+ const speedInput=mediaInput(sped.file)
+ const speedFrames=new Mediabunny.CanvasSink(await speedInput.getPrimaryVideoTrack())
+ assert.equal(sped.stats.duration,5)
+ for(const [time,expected] of [[.2,'blue'],[.7,'yellow'],[1.4,'red'],[2.7,'red'],[4.4,'green']]){
+   const frame=await speedFrames.getCanvas(time)
+   const [r,g,b]=frame.canvas.getContext('2d').getImageData(360,640,1,1).data
+   assert.equal(r>160&&g>150?'yellow':r>160?'red':g>160?'green':b>160?'blue':'unknown',expected)
+ }
+ const speedSamples=new Float32Array(5*48000)
+ for await(const {buffer,timestamp:t} of new Mediabunny.AudioBufferSink(await speedInput.getPrimaryAudioTrack()).buffers()){
+   const begin=Math.round(t*48000)
+   if(begin>=0&&begin<speedSamples.length)speedSamples.set(buffer.getChannelData(0).subarray(0,speedSamples.length-begin),begin)
+ }
+ for(const [start,end] of [[.2,.8],[1.2,2.8]]){
+   let cycles=0
+   for(let i=start*48000;i<Math.round(end*48000);i++)if(speedSamples[i]<0&&speedSamples[i+1]>=0)cycles++
+   const hz=cycles/(end-start)
+   assert.ok(Math.abs(hz-440)<6,'pitch '+hz)
+   console.log('Speed audio pitch',hz)
+ }
+ assert.ok(!speedSamples.subarray(3.2*48000).some(x=>Math.abs(x)>.01))
+ speedInput.dispose()
+ console.log('Mixed speed export PASS')
  const joined=await combine(multi,records,new AbortController().signal,()=>{})
  fs.writeFileSync('.build/multi-go-output.mp4',new Uint8Array(await joined.file.arrayBuffer()))
  const multiInput=mediaInput(joined.file)

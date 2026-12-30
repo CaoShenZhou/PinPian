@@ -150,3 +150,53 @@ func TestClockRanges(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestSegmentSpeed(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: 30, Width: 640, Height: 480}, {ID: 2, Duration: 12, Width: 640, Height: 480}}})
+	speed := func(rate string) { s.apply(Action{Op: "speed", ID: 1, Rate: rate}) }
+	speed("2")
+	s.apply(Action{Op: "trim", ID: 1, Start: "5", End: "11"})
+	s.apply(Action{Op: "append", ID: 1})
+	if s.Clips[0].Segments[1].Speed != 1 || s.Clips[0].Segments[1].Offset != 3 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "trim", ID: 1, Start: "11", End: "15"})
+	speed("0.5")
+	if s.Duration != 23 || s.Clips[1].Segments[0].Offset != 11 || s.ExportError != "" {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "earlier", ID: 1})
+	s.apply(Action{Op: "batch", ID: 1})
+	if s.Short != 1 || s.Duration != 16 || s.Clips[1].Segments[0].Speed != 0.5 || s.Clips[1].Segments[1].Offset != 13 {
+		t.Fatal(s)
+	}
+	for _, rate := range []string{"", "0", "-1", "0.24", "4.01", "NaN", "1:02"} {
+		speed(rate)
+		if s.Invalid != 1 || s.ExportError == "" {
+			t.Fatal(rate, s)
+		}
+	}
+	speed("1,25")
+	if s.Invalid != 0 || s.Duration != 11.2 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "reset", ID: 1})
+	if s.Clips[0].Segments[0].Speed != 1 || s.Clips[0].Segments[1].Speed != 2 {
+		t.Fatal(s)
+	}
+}
+
+func TestSpeedLimits(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: 150, Width: 720, Height: 1280}}})
+	s.apply(Action{Op: "speed", ID: 1, Rate: "0.25"})
+	if s.Duration != 600 || s.ExportError != "" {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "trim", ID: 1, Start: "0", End: "19"})
+	s.apply(Action{Op: "speed", ID: 1, Rate: "4"})
+	if s.Duration != 4.75 || s.ExportError == "" {
+		t.Fatal(s)
+	}
+}

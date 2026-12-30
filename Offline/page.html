@@ -79,7 +79,7 @@ video.crop{object-fit:cover}
 #batch{margin-left:auto}
 #times{display:grid;gap:5px;min-width:0}
 #segments{display:grid;grid-auto-rows:max-content;gap:4px;max-height:144px;overflow:auto;scrollbar-width:thin;scrollbar-color:#52625e transparent}
-.timeRow{display:grid;grid-template-columns:46px minmax(0,1fr) minmax(0,1fr) 86px;align-items:center;gap:8px;padding:4px 8px;border:1px solid transparent;border-radius:9px;text-align:center;font-size:13px}
+.timeRow{display:grid;grid-template-columns:46px minmax(0,1fr) minmax(0,1fr) 86px 86px;align-items:center;gap:8px;padding:4px 8px;border:1px solid transparent;border-radius:9px;text-align:center;font-size:13px}
 .timeRow.head{color:var(--gray);padding-block:0;font-size:12px}
 .part{background:#24292f;cursor:pointer}
 .part:hover{background:#2c333a}
@@ -115,7 +115,7 @@ progress{width:100%;accent-color:var(--mint);margin-top:15px}
 #help{width:min(550px,94vw);text-align:left}#help p{margin:12px 0}summary{cursor:pointer;color:var(--mint)}
 pre{white-space:pre-wrap;color:var(--gray);overflow-wrap:anywhere;font-size:12px;max-height:170px;overflow:auto}
 @media(max-width:850px){#workspace{grid-template-columns:1fr}aside{max-height:360px}#list{min-height:165px}article{min-height:515px}.brand small,.local{display:none}header,footer{min-height:72px}#top button{padding:0 10px}main{padding:0 14px}.thumb{width:60px}.moves{visibility:visible}}
-@media(max-width:700px){.timeRow{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 60px;gap:4px;padding-inline:3px}.part input{font-size:13px}.part span{font-size:11px}article{padding-inline:12px}.toolbar{flex-wrap:wrap;gap:7px}#kept{font-size:12px}}
+@media(max-width:700px){.timeRow{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) 64px 56px;gap:4px;padding-inline:3px}.part input{font-size:13px}.part span{font-size:11px}article{padding-inline:12px}.toolbar{flex-wrap:wrap;gap:7px}#kept{font-size:12px}}
 #preview{height:45px;border-color:#50766c;background:#243b37;color:var(--mint)}
 #preview:hover{background:#2b4943}
 footer .buttons{flex-wrap:wrap}
@@ -149,7 +149,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button class="primary" data-dir disabled>选择文件夹</button><button data-file disabled>选择视频</button></div>
 <small id="boot">正在加载本地剪辑工具…</small>
 </section>
-<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.2.0</span></div>
+<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.3.0</span></div>
 <section id="workspace" hidden>
 <aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p>按列表顺序合并，可用上下箭头调整</p></aside>
 <article>
@@ -159,9 +159,10 @@ footer .buttons{flex-wrap:wrap}
 <div id="bar"><div id="otherRanges"></div><div id="range"></div><div class="handle" id="left">Ⅰ</div><div class="handle" id="right">Ⅰ</div><div id="cursor"></div></div>
 <div class="limits"><span>0 秒</span><span id="limit"></span></div>
 <div id="times">
-<div class="timeRow head" aria-hidden="true"><span>片段</span><span>开始时间</span><span>结束时间</span><span>保留时长</span></div>
+<div class="timeRow head" aria-hidden="true"><span>片段</span><span>开始时间</span><span>结束时间</span><span>倍速 (×)</span><span>成片时长</span></div>
+<datalist id="rates"><option value="0.25"><option value="0.5"><option value="0.75"><option value="1"><option value="1.25"><option value="1.5"><option value="2"><option value="2.5"><option value="3"><option value="4"></datalist>
 <div id="segments" role="group" aria-label="当前视频的片段，按从上到下顺序合并"></div>
-<p id="timeHint">可填秒数、分秒或时分秒，如 12.5、01:12.5、1:02:03。按 Tab 或回车切换。</p>
+<p id="timeHint">时间可填 12.5、01:12.5 或 1:02:03。倍速可选或直接填 0.25～4，1 为原速。</p>
 </div>
 <div id="parts">
 <button class="primary" id="append" title="从同一视频中再选一段">＋ 添加片段</button>
@@ -170,7 +171,7 @@ footer .buttons{flex-wrap:wrap}
 <button class="link" id="later" title="当前片段后移" aria-label="当前片段后移">↓</button>
 <button class="link" id="deletePart" title="删除当前片段">删除本段</button>
 </div>
-<button class="link" id="reset" title="将当前片段恢复为视频全长">重置本段</button>
+<button class="link" id="reset" title="将当前片段恢复为视频全长和原速">重置本段</button>
 <button id="batch">应用到全部</button>
 </div>
 <div id="warn" role="status" hidden></div><div id="partNote" hidden></div></article></section>
@@ -187,7 +188,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="buttons"><button id="reviewPrev">上一段</button><button class="primary" id="reviewPlay" autofocus>暂停</button><button id="reviewNext">下一段</button></div>
 </dialog>
 <dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
-<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
+<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段替换其他视频的剪辑设置。</p><p>所有片段使用同一种画面适配方式。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
 <details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
 __PINPIAN_LICENSE__
 

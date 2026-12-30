@@ -2,7 +2,7 @@
 function previewCuts(plan){
   return plan.Clips.flatMap(c=>c.Segments.map((part,i)=>({
     id:c.ID,name:c.Name,number:i+1,part,first:Math.round(part.Offset*FPS),
-    end:Math.round((part.Offset+part.Out-part.In)*FPS)
+    end:Math.round((part.Offset+part.Length)*FPS)
   })))
 }
 function previewCanvas(){
@@ -25,11 +25,11 @@ async function readPreview(cuts,files,fit,start,signal,picture,sound){
       // Start the audio at the requested point, retaining the absolute sample grid.
       const offset=Math.max(part.Offset,start/FPS);
       let sample=Math.round(offset*SAMPLE_RATE);
-      const audio=sound&&offset<part.Offset+part.Out-part.In&&addAudio(a,{add:buffer=>{
+      const audio=sound&&offset<part.Offset+part.Length&&addAudio(a,{add:buffer=>{
         const time=sample/SAMPLE_RATE;
         sample+=buffer.length;
         return sound(buffer,time)
-      }},{...part,Offset:offset,In:part.In+(offset-part.Offset)},signal);
+      }},part,signal,offset);
       await Promise.all([images,audio])
     }catch(e){
       assertActive(signal);
@@ -172,7 +172,7 @@ function reviewProgress(frame,playing,message){
   if(reviewIndex>=cuts.length||cuts[reviewIndex].first>frame)reviewIndex=0;
   while(reviewIndex+1<cuts.length&&cuts[reviewIndex+1].first<=frame)reviewIndex++;
   const cut=cuts[reviewIndex];
-  const label=(reviewIndex+1)+' / '+cuts.length+'　'+cut.name+' · 第 '+cut.number+' 段';
+  const label=(reviewIndex+1)+' / '+cuts.length+'　'+cut.name+' · 第 '+cut.number+' 段 · '+cut.part.Speed+'×';
   const source=el('reviewSource');
   if(source.textContent!==label)source.title=source.textContent=label;
   el('reviewPrev').disabled=reviewIndex===0;

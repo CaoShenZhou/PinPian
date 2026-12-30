@@ -161,6 +161,23 @@ function timeField(i,key,value){
   };
   return input
 }
+function speedField(i,rate){
+  const input=tag('input','speed');
+  input.type='text';input.value=rate;input.inputMode='decimal';
+  input.autocomplete='off';input.placeholder='倍速';
+  input.setAttribute('list','rates');
+  input.setAttribute('aria-label','第 '+(i+1)+' 段倍速，0.25 到 4');
+  input.onfocus=()=>{selectPart(i);input.select()};
+  input.oninput=()=>{
+    selectPart(i);
+    dispatch('speed',state.Selected,{Rate:input.value});update()
+  };
+  input.onchange=seekToPart;
+  input.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing&&!activePart().Error)input.blur()
+  };
+  return input
+}
 function buildParts(){
   const c=current(),many=c.Segments.length>1,rows=el('segments');
   rows.replaceChildren();
@@ -169,7 +186,7 @@ function buildParts(){
     button.setAttribute('aria-label','选择第 '+(i+1)+' 段');
     button.tabIndex=-1;
     row.onclick=e=>{if(e.target.tagName!=='INPUT'){selectPart(i);seekToPart()}};
-    row.append(button,timeField(i,'start',part.Start),timeField(i,'end',part.End),tag('span',''));
+    row.append(button,timeField(i,'start',part.Start),timeField(i,'end',part.End),speedField(i,part.Rate),tag('span',''));
     rows.append(row)
   });
   el('partTools').hidden=el('playParts').hidden=!many;
@@ -205,25 +222,26 @@ function editPart(op,index){
 for(const op of ['append','deletePart','earlier','later','reset'])el(op).onclick=()=>editPart(op);
 function update(){
   const c=current(),p=activePart(),n=state.Clips.length;
-  el('total').textContent=state.Invalid?state.Invalid+' 处时间有误':clock(state.Duration);
+  el('total').textContent=state.Invalid?state.Invalid+' 个片段有误':clock(state.Duration);
   el('total').classList.toggle('error',!!state.ExportError);
   el('rule').textContent=state.ExportError||'5～600 秒　·　不超过 100 MB　·　导出后自动检查';
   el('rule').classList.toggle('error',!!state.ExportError);
   el('warn').hidden=!c.Invalid;
-  el('warn').textContent=p.Error?'第 '+(c.Active+1)+' 段 · '+p.Error:'请检查标红片段的时间';
+  el('warn').textContent=p.Error?'第 '+(c.Active+1)+' 段 · '+p.Error:'请检查标红片段的时间和倍速';
   el('partNote').hidden=!c.Overlap||!!c.Invalid;
   el('partNote').textContent='时间段有重叠，重叠部分会重复播放。';
-  el('kept').textContent=p.Error?'':(c.Segments.length>1?'本段 ':'保留 ')+fixed(p.Out-p.In)+' 秒';
+  if(!p.Error&&video.playbackRate!==p.Speed)video.playbackRate=p.Speed;
+  el('kept').textContent=p.Error?'':p.Speed+'× · '+fixed(p.Length)+' 秒';
   el('play').disabled=!!p.Error;el('batch').disabled=n<2||!!c.Invalid;el('merge').disabled=!!state.ExportError;
   el('preview').disabled=!!state.Invalid||state.Clips.some(x=>x.Segments.some(s=>
-    Math.round((s.Offset+s.Out-s.In)*state.FPS)<=Math.round(s.Offset*state.FPS)));
+    Math.round((s.Offset+s.Length)*state.FPS)<=Math.round(s.Offset*state.FPS)));
   el('append').disabled=el('playParts').disabled=!!c.Invalid;
   const a=p.Error?0:100*p.In/c.Duration,b=p.Error?100:100*p.Out/c.Duration;
   el('left').style.left=el('range').style.left=a+'%';
   el('range').style.width=(b-a)+'%';el('right').style.left=b+'%';
   for(let i=0;i<c.Segments.length;i++){
     const part=c.Segments[i],b=el('segments').children[i];
-    const text=part.Error?'检查时间':fixed(part.Out-part.In)+' 秒';
+    const text=part.Error?'请检查':fixed(part.Length)+' 秒';
     b.classList.toggle('error',!!part.Error);
     b.lastChild.textContent=text;
     b.title='第 '+(i+1)+' 段 · '+(part.Error||text)
@@ -231,7 +249,8 @@ function update(){
   for(const x of state.Clips){
     const label=el('clip'+x.ID).querySelector('small'),first=x.Segments[0];
     label.classList.toggle('error',!!x.Invalid);
-    label.textContent=x.Invalid?'请检查时间':x.Segments.length>1?x.Segments.length+' 段 · '+fixed(x.Length)+' 秒':
+    label.textContent=x.Invalid?'请检查片段':x.Segments.length>1?x.Segments.length+' 段 · '+fixed(x.Length)+' 秒':
+      first.Speed!==1?first.Speed+'× · '+fixed(x.Length)+' 秒':
       (first.In===0&&first.Out===x.Duration?fixed(x.Duration):fixed(first.In)+' – '+fixed(first.Out))+' 秒'
   }
 }
@@ -242,7 +261,7 @@ function trim(){
 el('batch').onclick=()=>{
   pausePreview();
   const c=current();
-  if(!confirm('将当前视频的 '+c.Segments.length+' 个片段按顺序应用到其他视频？将替换原设置。超过片尾的部分会截短，起点已越界的片段会跳过。若全部越界，则保留原设置。'))return;
+  if(!confirm('将当前视频的 '+c.Segments.length+' 个片段的时间和倍速按顺序应用到其他视频？将替换原设置。超过片尾的部分会截短，起点已越界的片段会跳过。若全部越界，则保留原设置。'))return;
   dispatch('batch');render();
   if(state.Short||state.Omitted)notify('已应用到 '+(state.Clips.length-state.Skipped)+' 个视频',state.Short+' 段截到片尾，'+state.Omitted+' 段已跳过。'+state.Skipped+' 个视频保留原设置。')
 };
@@ -268,7 +287,7 @@ function pausePreview(){
   el('play').textContent='▶'
 }
 async function resumePreview(){
-  try{await video.play()}catch(e){
+  try{video.playbackRate=activePart().Speed;video.preservesPitch=true;await video.play()}catch(e){
     if(e.name==='AbortError')return;
     pausePreview();notify('无法预览','此浏览器不支持直接播放该格式。可尝试导出，或使用新版 Chrome。')
   }

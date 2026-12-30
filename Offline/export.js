@@ -36,16 +36,15 @@ async function inspect(file) {
 
 // Decode only the requested range. Convert to 48 kHz stereo in bounded blocks.
 // Absolute sample indices keep leading silence, missing tracks and clip cuts aligned.
-async function addAudio(track,source,clip,signal) {
-  const first=Math.round(clip.Offset*SAMPLE_RATE), last=Math.round((clip.Offset+clip.Out-clip.In)*SAMPLE_RATE);
+async function* audioBlocks(track,clip,signal,samples) {
   const it=track?new M.AudioBufferSink(track).buffers(Math.max(0,clip.In-.25),clip.Out):null;
   let packet=it?(await it.next()).value:null;
   try {
-    for(let i=first;i<last;i+=8192) {
+    for(let i=0;i<samples;i+=8192) {
       assertActive(signal);
-      const length=Math.min(8192,last-i);
+      const length=Math.min(8192,samples-i);
       const out=new AudioBuffer({numberOfChannels:2,length,sampleRate:SAMPLE_RATE});
-      const begin=clip.In+(i-first)/SAMPLE_RATE;
+      const begin=clip.In+i/SAMPLE_RATE;
       const end=begin+length/SAMPLE_RATE;
       while(packet && packet.timestamp<end) {
         const b=packet.buffer, t=packet.timestamp, until=t+b.length/b.sampleRate;
@@ -64,17 +63,92 @@ async function addAudio(track,source,clip,signal) {
         if(until>end+1e-8)break;
         packet=(await it.next()).value;
       }
-      await source.add(out);
+      yield out;
     }
   } finally {await it?.return()}
+}
+// Waveform-similarity overlap-add. Match a short slice near the source time
+// to the previous tail. Use the same displacement in both stereo channels.
+function overlapPosition(input,tail,lo,hi,center,hop){
+  let channel=0,energy=0;
+  for(let ch=0;ch<2;ch++){
+    let power=0;
+    for(let j=0;j<hop;j+=4)power+=tail[ch][j]**2;
+    if(power>energy){channel=ch;energy=power}
+  }
+  if(energy<1e-9)return center;
+  const ref=tail[channel],samples=input[channel];
+  let best=center,score=-Infinity;
+  function compare(i){
+    let product=0,power=0;
+    for(let j=0;j<hop;j+=4){
+      const s=samples[i+j];
+      product+=s*ref[j];power+=s*s
+    }
+    const value=product/Math.sqrt(energy*power+1e-20)-.03*Math.abs(i-center)/hop;
+    if(value>score){best=i;score=value}
+  }
+  for(let i=lo;i<=hi;i+=4)compare(i);
+  const coarse=best;
+  for(let i=Math.max(lo,coarse-3);i<=Math.min(hi,coarse+3);i++)compare(i);
+  return best
+}
+async function stretchAudio(blocks,source,speed,samples,count,signal){
+  const hop=Math.min(960,Math.floor(samples/3)),radius=Math.floor(hop/2);
+  const stereo=size=>[new Float32Array(size),new Float32Array(size)];
+  const tail=stereo(hop),input=stereo(8192+2*hop+2*radius);
+  let base=0,available=0,written=0,output,used=0;
+  for await(const block of blocks){
+    // Retain only the search window across decoder block boundaries.
+    const minStart=Math.min(samples-2*hop,Math.round(written*speed))-radius;
+    const discard=Math.min(available,Math.max(0,minStart-base));
+    for(let ch=0;ch<2;ch++){
+      input[ch].copyWithin(0,discard,available);
+      input[ch].set(block.getChannelData(ch),available-discard)
+    }
+    base+=discard;available+=block.length-discard;
+    while(written<count){
+      assertActive(signal);
+      const center=Math.min(samples-2*hop,Math.round(written*speed));
+      const lo=Math.max(0,center-radius),hi=Math.min(samples-2*hop,center+radius);
+      if(hi+2*hop>base+available)break;
+      const index=written?overlapPosition(input,tail,lo-base,hi-base,center-base,hop):0;
+      if(!used)output=new AudioBuffer({numberOfChannels:2,length:Math.min(8*hop,count-written),sampleRate:SAMPLE_RATE});
+      const length=Math.min(hop,count-written);
+      for(let ch=0;ch<2;ch++){
+        const dest=output.getChannelData(ch),src=input[ch];
+        for(let j=0;j<length;j++){
+          const mix=written?j/hop:1;
+          dest[used+j]=(1-mix)*tail[ch][j]+mix*src[index+j]
+        }
+        tail[ch].set(src.subarray(index+hop,index+2*hop))
+      }
+      written+=length;used+=length;
+      if(used===output.length){await source.add(output);used=0}
+    }
+    if(written===count)return
+  }
+  throw Error('变速音频读取不完整')
+}
+async function addAudio(track,source,clip,signal,offset=clip.Offset){
+  const count=Math.round((clip.Offset+clip.Length)*SAMPLE_RATE)-Math.round(offset*SAMPLE_RATE);
+  if(count<=0)return;
+  const start=clip.In+(offset-clip.Offset)*clip.Speed;
+  const range={In:start,Out:clip.Out};
+  const samples=Math.round((clip.Out-start)*SAMPLE_RATE);
+  if(track&&clip.Speed!==1&&samples>=12){
+    await stretchAudio(audioBlocks(track,range,signal,samples),source,clip.Speed,samples,count,signal);
+  }else{
+    for await(const block of audioBlocks(track,range,signal,count))await source.add(block)
+  }
 }
 async function addVideo(track,source,clip,ctx,signal,report,fit,skip=0) {
   const width=ctx.canvas.width,height=ctx.canvas.height;
   const start=Math.max(0,await track.getFirstTimestamp());
   const sink=new M.CanvasSink(track,{width,height,fit,poolSize:3});
-  const length=clip.Out-clip.In;
+  const length=clip.Length;
   const frame0=Math.round(clip.Offset*FPS);
-  const n=Math.round((clip.Offset+length)*FPS)-frame0,step=length/n;
+  const n=Math.round((clip.Offset+length)*FPS)-frame0,step=(clip.Out-clip.In)/n;
   function* times(){for(let i=skip;i<n;i++)yield Math.max(start,clip.In+i*step)}
   let i=skip;
   for await(const frame of sink.canvasesAtTimestamps(times())){
@@ -83,7 +157,7 @@ async function addVideo(track,source,clip,ctx,signal,report,fit,skip=0) {
     ctx.drawImage(frame.canvas,0,0,width,height);
     await source.add((frame0+i)/FPS,1/FPS,{keyFrame:i%60===0});
     i++;
-    if(i%5===0||i===n)report(clip.Offset+i*step);
+    if(i%5===0||i===n)report(clip.Offset+i*length/n);
   }
   if(i!==n)throw Error('画面读取不完整');
 }

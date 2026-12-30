@@ -8,9 +8,10 @@ import (
 )
 
 type Segment struct {
-	Start, End      string
-	In, Out, Offset float64
-	Error           string
+	Start, End, Rate string
+	Speed, Length    float64
+	In, Out, Offset  float64
+	Error            string
 }
 
 type Clip struct {
@@ -35,10 +36,10 @@ type Timeline struct {
 	VideoRate, AudioRate, FPS, MaxBytes     int
 }
 type Action struct {
-	Op         string
-	ID, Index  int
-	Start, End string
-	Clips      []Clip
+	Op               string
+	ID, Index        int
+	Start, End, Rate string
+	Clips            []Clip
 }
 
 var timePunctuation = strings.NewReplacer(",", ".", "。", ".", "，", ".", "：", ":")
@@ -80,9 +81,11 @@ func secondsField(text string) float64 {
 	return v
 }
 func display(n float64) string      { return strconv.FormatFloat(math.Round(n*1000)/1000, 'f', -1, 64) }
-func interval(a, b float64) Segment { return Segment{Start: display(a), End: display(b)} }
+func interval(a, b float64) Segment { return Segment{Start: display(a), End: display(b), Rate: "1"} }
 func (p *Segment) validate(duration float64) {
 	p.In, p.Out = number(p.Start), number(p.End)
+	p.Speed = secondsField(timePunctuation.Replace(strings.TrimSpace(p.Rate)))
+	p.Length = 0
 	if p.Out == math.Round(duration*1000)/1000 {
 		p.Out = duration
 	}
@@ -93,7 +96,10 @@ func (p *Segment) validate(duration float64) {
 		p.Error = "超出原视频长度（" + display(duration) + " 秒）"
 	case p.Out-p.In < 0.001:
 		p.Error = "结束时间应晚于开始时间"
+	case p.Speed < 0.25 || p.Speed > 4:
+		p.Error = "倍速请输入 0.25 到 4 之间的数字"
 	default:
+		p.Length = (p.Out - p.In) / p.Speed
 		p.Error = ""
 	}
 }
@@ -165,7 +171,7 @@ func (s *Timeline) applyBatch(src Clip) {
 				s.Omitted++
 				continue
 			}
-			part := Segment{Start: p.Start, End: p.End}
+			part := Segment{Start: p.Start, End: p.End, Rate: p.Rate}
 			if dst.Duration < p.Out {
 				s.Short++
 				part.End = display(dst.Duration)
@@ -247,7 +253,10 @@ func (s *Timeline) apply(a Action) {
 				c.Active = min(c.Active, n-2)
 			}
 		case "trim":
-			c.Segments[c.Active] = Segment{Start: a.Start, End: a.End}
+			c.Segments[c.Active].Start = a.Start
+			c.Segments[c.Active].End = a.End
+		case "speed":
+			c.Segments[c.Active].Rate = a.Rate
 		case "reset":
 			c.Segments[c.Active] = interval(0, c.Duration)
 		case "batch":
@@ -271,8 +280,8 @@ func (s *Timeline) recalculate() {
 				s.Invalid++
 				continue
 			}
-			s.Duration += p.Out - p.In
-			c.Length += p.Out - p.In
+			s.Duration += p.Length
+			c.Length += p.Length
 		}
 		c.gaps()
 	}
@@ -298,7 +307,7 @@ func (s *Timeline) configureExport() {
 	default:
 		for _, c := range s.Clips {
 			for j, p := range c.Segments {
-				if math.Round((p.Offset+p.Out-p.In)*30) <= math.Round(p.Offset*30) {
+				if math.Round((p.Offset+p.Length)*30) <= math.Round(p.Offset*30) {
 					s.ExportError = "「" + c.Name + "」第 " + strconv.Itoa(j+1) + " 段短于一帧，请延长"
 					return
 				}

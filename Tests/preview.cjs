@@ -1,7 +1,7 @@
 // Exercise the actual dialog and decoders with a deterministic audio clock.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
 const {parseHTML}=require('linkedom')
-module.exports=async function testPreview(plan,files){
+module.exports=async function testPreview(plan,files,mixed){
  const {document:doc}=parseHTML(fs.readFileSync('Offline/page.html','utf8'))
  const get=id=>doc.getElementById(id)
  const screen=document.createElement('canvas')
@@ -79,6 +79,21 @@ module.exports=async function testPreview(plan,files){
  get('reviewBack').click()
  assert.ok(audio.closed&&!get('review').open&&!nextFrame)
  assert.equal(JSON.stringify(plan),initial)
+ globalThis.state=mixed
+ get('preview').click()
+ const sped=api.current()
+ assert.deepEqual(sped.cuts.map(c=>c.first),[0,30,90])
+ await until(()=>sped.frame>=21)
+ assert.equal(color(),'yellow')
+ get('reviewNext').click()
+ await until(()=>sped.frame>=40)
+ assert.equal(color(),'red')
+ assert.match(get('reviewSource').textContent,/0.5×/)
+ get('reviewSeek').value=74;get('reviewSeek').oninput()
+ await until(()=>sped.frame>=76)
+ assert.equal(color(),'red')
+ get('reviewBack').click()
+ globalThis.state=plan
  get('fit').querySelector('[value=cover]').selected=true
  get('preview').click()
  await until(()=>api.current().frame>=3)
