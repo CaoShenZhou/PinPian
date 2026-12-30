@@ -1,0 +1,61 @@
+# 拼片 PinPian
+
+拖入文件夹，从每个视频选取一段或多段，按指定顺序合并为竖版 MP4。所有视频都在本机处理。无需安装 Go、FFmpeg 或启动服务器。
+
+## 下载免安装版
+
+在 [最新发布页](https://github.com/CaoShenZhou/PinPian/releases/latest) 选择对应的 ZIP，解压后打开。GitHub 自动生成的 Source code 压缩包仅包含源码。
+
+| 系统 | 下载文件 | 启动 |
+| --- | --- | --- |
+| Windows 10 / 11，Intel 或 AMD 64 位 | [Windows x64](https://github.com/CaoShenZhou/PinPian/releases/latest/download/PinPian-Windows-x64.zip) | 双击 `PinPian.exe` |
+| Windows on ARM | [Windows ARM64](https://github.com/CaoShenZhou/PinPian/releases/latest/download/PinPian-Windows-ARM64.zip) | 双击 `PinPian.exe` |
+| macOS 13 及以上，Apple 芯片或 Intel | [macOS 通用版](https://github.com/CaoShenZhou/PinPian/releases/latest/download/PinPian-macOS-Universal.zip) | 双击「双击打开拼片」 |
+
+启动器将内嵌的剪辑页面写到当前用户的缓存目录，用默认浏览器打开。Windows 启动器未经代码签名，Mac 启动器为本地签名且未经 Apple 公证。也可以直接用近期版本的 Chrome 或 Edge 打开包内的 **拼片-Go离线版.html**。该文件可单独使用，处理视频时无需联网。具体可用的音视频编码取决于浏览器和操作系统。
+
+## 剪辑流程
+
+1. 拖入视频或整个文件夹。程序会搜索子文件夹，每批按文件名自然排序，并显示视频和片段数量。
+2. 选中视频，输入起止秒数或拖动绿色手柄。需要保留多个时间段时，点「＋ 添加片段」。例如先选 2～5 秒，再选 10～15 秒，合计保留 8 秒。
+3. 按空格预览当前片段，点「连播本视频」预览所有选段。用左右箭头调整片段顺序，上下箭头调整视频顺序。重叠部分会重复播放。
+4. 「应用到全部」将整组片段替换到其他视频。超出片尾的片段截短，起点越界的片段跳过。整组都不适用时保留原设置。
+5. 选择「保留全画面」或「居中裁切铺满」，点「合并导出」。检查通过后点「保存 MP4」。关闭或刷新页面会清除当前剪辑设置。
+
+## 成片规格
+
+| 项目 | 要求 |
+| --- | --- |
+| 画幅与视频编码 | 9:16，720 × 1280，30 fps，H.264，MP4 |
+| 音频 | AAC 立体声，48 kHz。保留第一条音轨，无声音时补静音 |
+| 合并总时长 | 5～600 秒，选段边界按帧对齐 |
+| 文件大小 | 最多 100,000,000 字节 |
+| 平均码率 | 视频至少 516 kbps，音频至少 64 kbps |
+
+程序会根据时长分配视频码率，并重新读取导出的 MP4 进行检查。超出大小限制最多重试两次。静态画面和静音段可能使用 AVC 和 AAC 规范中的填充数据满足最低码率，不会增加画面或声音细节。
+
+## 从源码构建
+
+Go 1.24 及以上、Python 3.9 及以上和 curl。首次构建会获取并校验固定版本的 Mediabunny 和依赖。Go 负责启动器与 WebAssembly 时间轴，浏览器使用 WebCodecs 和 Mediabunny 编解码及封装。
+
+- Windows 版运行 `python windows.py`。可在 Windows 或 macOS 执行，会同时生成 x64、ARM64 压缩包与独立 HTML。Windows 本机还会执行匹配架构的启动器自检。
+- Mac 版在安装 Command Line Tools 后运行 `./offline.sh`，生成「拼片-Go免安装版.zip」和独立 HTML。
+- `Sources/`、`build.sh`、`portable.sh` 和 `package.sh` 保留早期 Swift 原生版。该版只支持单段剪辑并按首个视频决定画幅。当前发布包使用 `Offline/` 中的多片段竖版编辑器。
+
+## 测试
+
+构建脚本会运行时间轴及启动器单元测试。Windows 工作流还会在含中文和空格的目录中解压并验证 x64 EXE 内嵌的页面。
+
+在 macOS 15 以上的开发机上使用 Node.js 24 和 pnpm 运行以下测试。测试视频由脚本生成，保存在忽略提交的 `.build` 目录。
+
+```sh
+./offline.sh
+./test.sh > .build/smoke2.log
+pnpm --dir Tests install --frozen-lockfile --ignore-scripts
+node Tests/segments-ui.cjs
+node Tests/offline-media.cjs
+swiftc -parse-as-library Tests/CheckMP4.swift -o .build/checkmp4
+.build/checkmp4 .build/*go-output.mp4
+```
+
+页面附有 Go、Mediabunny 等依赖的许可证信息。测试依赖不会打入发布包。

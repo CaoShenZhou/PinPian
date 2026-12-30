@@ -1,0 +1,166 @@
+// Codec tests run under Node.js with local test-only WebCodecs and canvas implementations.
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict')
+const {execFileSync}=require('node:child_process')
+require(path.join(execFileSync('go',['env','GOROOT'],{encoding:'utf8'}).trim(),'lib/wasm/wasm_exec.js'))
+const {createCanvas,ImageData}=require('@napi-rs/canvas')
+const {VideoEncoder,VideoDecoder,VideoFrame,AudioEncoder,AudioDecoder,AudioData,EncodedAudioChunk,EncodedVideoChunk}=require('@napi-rs/webcodecs')
+Object.assign(globalThis,{window:globalThis,VideoEncoder,VideoDecoder,VideoFrame,AudioEncoder,AudioDecoder,AudioData,EncodedAudioChunk,EncodedVideoChunk})
+const canvas=createCanvas(16,16)
+globalThis.HTMLCanvasElement=canvas.constructor
+globalThis.CanvasRenderingContext2D=canvas.getContext('2d').constructor
+globalThis.document={createElement(name){assert.equal(name,'canvas');return createCanvas(4,4)}}
+const orig=CanvasRenderingContext2D.prototype.drawImage
+CanvasRenderingContext2D.prototype.drawImage=function(frame,...args){
+ if(frame instanceof VideoFrame){
+  const w=frame.codedWidth,h=frame.codedHeight
+  const pixels=new Uint8ClampedArray(w*h*4)
+  frame.copyTo(pixels,{format:'RGBA'})
+  const picture=createCanvas(w,h)
+  picture.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0)
+  frame=picture
+ }
+ return orig.call(this,frame,...args)
+}
+globalThis.AudioBuffer=class AudioBuffer{
+ constructor(opts){
+  Object.assign(this,opts)
+  this.duration=this.length/this.sampleRate
+  this.data=Array.from({length:this.numberOfChannels},()=>new Float32Array(this.length))
+ }
+ getChannelData(i){return this.data[i]}
+ copyToChannel(src,ch){this.data[ch].set(src)}
+ copyFromChannel(dst,ch,offset=0){dst.set(this.data[ch].subarray(offset,offset+dst.length))}
+}
+globalThis.Mediabunny=require('../.build/test-media.cjs')
+vm.runInThisContext(fs.readFileSync('Offline/export.js','utf-8'))
+async function run(){
+ const go=new Go()
+ const {instance}=await WebAssembly.instantiate(fs.readFileSync('.build/editor.wasm'),go.importObject)
+ go.run(instance)
+ const folder=fs.readFileSync('.build/smoke2.log','utf8').split('\n')[0]
+ const samples=['视频 1.mov','子目录/视频 2.mov','视频 10.mov']
+ const records=new Map()
+ for(const [index,name] of samples.entries()){
+  const file=new File([fs.readFileSync(path.join(folder,name))],name,{type:'video/quicktime'})
+  const record=await inspect(file);record.file=file;record.meta.ID=index+1;records.set(index+1,record)
+  console.log('Read',record.meta,record.audio)
+ }
+ const send=a=>JSON.parse(timeline(JSON.stringify(a)))
+ send({Op:'add',Clips:[...records.values()].map(r=>r.meta)})
+ send({Op:'trim',ID:1,Start:'1.25',End:'2'})
+ send({Op:'trim',ID:2,Start:'2',End:'3.25'})
+ const short=send({Op:'trim',ID:3,Start:'0.25',End:'1'})
+ await assert.rejects(combine(short,records,new AbortController().signal,()=>{}),/5 秒/)
+ const state=send({Op:'trim',ID:3,Start:'0.25',End:'3.25'})
+ assert.equal(state.Duration,5)
+ assert.equal(state.Width,720);assert.equal(state.Height,1280)
+ await assert.rejects(combine({...state,Duration:600.1},records,new AbortController().signal,()=>{}),/600/)
+ assert.ok(nextRate(1200000,101000000)<1200000)
+ await assert.rejects(verifyMP4({size:100000001},new AbortController().signal),/100 MB/)
+ const stop=new AbortController();stop.abort()
+ await assert.rejects(combine(state,records,stop.signal,()=>{}),e=>e.name==='AbortError')
+ const {file:result,stats}=await combine(state,records,new AbortController().signal,()=>{})
+ fs.writeFileSync('.build/go-output.mp4',new Uint8Array(await result.arrayBuffer()))
+ console.log('Output',stats);assert.ok(stats.video>=516000&&stats.audio>=64000&&stats.fps===30&&stats.size<=100000000)
+ const input=mediaInput(result)
+ const video=await input.getPrimaryVideoTrack(),audio=await input.getPrimaryAudioTrack()
+ const duration=await video.computeDuration()
+ console.log('Duration',duration);assert.ok(Math.abs(duration-5)<.06)
+ const sink=new Mediabunny.CanvasSink(video,{width:480,height:270,fit:'contain'})
+ for (const [time,ch] of [[.25,1],[1.25,2],[1.9,0],[2.25,0]]){
+  const frame=await sink.getCanvas(time)
+  const ctx=frame.canvas.getContext('2d')
+  const pixel=ctx.getImageData(240,135,1,1).data
+  console.log(time,pixel)
+  assert.ok(pixel[ch]>170)
+  if(time===.25)assert.ok(ctx.getImageData(240,20,1,1).data[1]<65)
+ }
+ const heard=[false,false,false]
+ for await(const {buffer,timestamp:t} of new Mediabunny.AudioBufferSink(audio).buffers()){
+  if(buffer.getChannelData(0).some(x=>Math.abs(x)>.035)){
+   if(t<.6)heard[0]=true
+   if(t>1&&t<1.75)heard[1]=true
+   if(t>2.2)heard[2]=true
+  }
+ }
+ console.log('Audio',heard);assert.deepEqual(heard,[true,false,true]);input.dispose()
+ const fractional=send({Op:'trim',ID:3,Start:'0.25',End:'3.63'})
+ const cropped=await combine({...fractional,Fit:'cover'},records,new AbortController().signal,()=>{})
+ assert.ok(Math.abs(cropped.stats.duration-5.38)<.02)
+ const cropInput=mediaInput(cropped.file)
+ const cropFrame=await new Mediabunny.CanvasSink(await cropInput.getPrimaryVideoTrack()).getCanvas(.25)
+ assert.ok(cropFrame.canvas.getContext('2d').getImageData(360,12,1,1).data[1]>160)
+ console.log('Cover crop',cropped.stats.duration)
+ cropInput.dispose()
+ // Keep two nonadjacent source ranges, swap them, and append another video.
+ send({Op:'clear'})
+ send({Op:'add',Clips:[records.get(1).meta,records.get(2).meta]})
+ send({Op:'trim',ID:1,Start:'0',End:'1'})
+ send({Op:'append',ID:1})
+ send({Op:'trim',ID:1,Start:'2',End:'4'})
+ send({Op:'earlier',ID:1})
+ const multi=send({Op:'trim',ID:2,Start:'0',End:'2'})
+ assert.equal(multi.Count,3);assert.equal(multi.Duration,5)
+ const joined=await combine(multi,records,new AbortController().signal,()=>{})
+ fs.writeFileSync('.build/multi-go-output.mp4',new Uint8Array(await joined.file.arrayBuffer()))
+ const multiInput=mediaInput(joined.file)
+ const checkFrames=new Mediabunny.CanvasSink(await multiInput.getPrimaryVideoTrack())
+ for(const [t,expected] of [[.45,'blue'],[1.35,'yellow'],[2.4,'red'],[4.4,'green']]){
+   const frame=await checkFrames.getCanvas(t)
+   const [r,g,b]=frame.canvas.getContext('2d').getImageData(360,640,1,1).data
+   const color=r>160&&g>150?'yellow':r>160?'red':g>160?'green':b>160?'blue':'unknown'
+   assert.equal(color,expected)
+ }
+ const audioSegments=[false,false,false]
+ for await(const {buffer,timestamp:t} of new Mediabunny.AudioBufferSink(await multiInput.getPrimaryAudioTrack()).buffers()){
+   if(buffer.getChannelData(0).some(v=>Math.abs(v)>.035)){
+    if(t>.15&&t<1.9)audioSegments[0]=true
+    if(t>2.1&&t<2.9)audioSegments[1]=true
+    if(t>3.2)audioSegments[2]=true
+   }
+ }
+ assert.deepEqual(audioSegments,[true,true,false])
+ multiInput.dispose()
+ console.log('Reordered cuts + second source PASS',joined.stats, audioSegments)
+ send({Op:'remove',ID:1})
+ send({Op:'trim',ID:2,Start:'0',End:'3'})
+ send({Op:'append',ID:2})
+ const silent=send({Op:'trim',ID:2,Start:'1',End:'4'})
+ assert.equal(silent.Clips.length,1);assert.equal(silent.Count,2);assert.equal(silent.Duration,6)
+ // Inject a synthetic oversized first pass and verify that the next pass
+ // uses a lower target. All data subsequently written is encoded from the fixtures.
+ const original=encodeTracks,rates=[]
+ let source
+ encodeTracks=async(...args)=>{
+  rates.push(args[4])
+  if(rates.length===1)return {v:[{byteLength:101000000}],a:[{byteLength:100000}],seconds:6}
+  const data=await original(...args)
+  source={...data,v:data.v.slice(),a:data.a.slice()}
+  return data
+ }
+ const out=await combine(silent,records,new AbortController().signal,()=>{})
+ encodeTracks=original
+ assert.equal(rates.length,2);assert.ok(rates[1]<rates[0])
+ console.log('Oversize retry',rates)
+ console.log('Silent output',out.stats)
+ assert.equal(out.stats.duration,6)
+ fs.writeFileSync('.build/silent-go-output.mp4',new Uint8Array(await out.file.arrayBuffer()))
+ const check=mediaInput(out.file)
+ const track=await check.getPrimaryVideoTrack()
+ assert.equal(await track.getDisplayWidth(),720)
+ assert.equal(await track.getDisplayHeight(),1280)
+ const silentTrack=await check.getPrimaryAudioTrack()
+ for await(const {buffer} of new Mediabunny.AudioBufferSink(silentTrack).buffers())assert.ok(!buffer.getChannelData(0).some(x=>Math.abs(x)>.001))
+ check.dispose()
+ // Boundary test for the actual muxer using a repeated six-second encoded fixture.
+ const v=Array.from({length:18000},(_,i)=>source.v[i%180].clone({timestamp:i/30,duration:1/30}))
+ const a=Array.from({length:28125},(_,i)=>source.a[3+i%260].clone({timestamp:i*1024/48000,duration:1024/48000}))
+ const signal=new AbortController().signal
+ const long=await muxTracks({...source,v,a,seconds:600},trackBudget(v,600,530000,550000),trackBudget(a,600,67000,72000),signal)
+ const measured=await verifyMP4(long,signal)
+ assert.equal(measured.duration,600);assert.equal(measured.fps,30)
+ console.log('Ten minute remux',measured)
+ fs.writeFileSync('.build/long-go-output.mp4',new Uint8Array(await long.arrayBuffer()))
+ console.log('PASS')
+}
+run().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})

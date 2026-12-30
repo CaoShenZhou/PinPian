@@ -1,0 +1,124 @@
+package main
+
+import (
+	"math"
+	"testing"
+)
+
+func TestTimeline(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{
+		{ID: 1, Duration: 6, Width: 3840, Height: 2160}, {ID: 2, Duration: 3, Width: 480, Height: 720}, {ID: 3, Duration: 1, Width: 480, Height: 720},
+	}})
+	if s.Selected != 1 || s.Width != 720 || s.Height != 1280 || s.Duration != 10 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "trim", ID: 1, Start: "1.25", End: "5"})
+	s.apply(Action{Op: "batch", ID: 1})
+	if s.Short != 1 || s.Skipped != 1 || s.Duration != 6.5 || s.Clips[2].Segments[0].Offset != 5.5 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "down", ID: 1})
+	if s.Width != 720 || s.Clips[1].ID != 1 || s.Clips[1].Segments[0].Offset != 1.75 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "trim", ID: 1, Start: "9", End: "1"})
+	if s.Invalid != 1 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "remove", ID: 1})
+	if s.Selected != 3 || s.Invalid != 0 || math.Abs(s.Duration-2.75) > 1e-5 {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "clear"})
+	if len(s.Clips) != 0 || s.Selected != 0 {
+		t.Fatal(s)
+	}
+}
+
+func TestExportLimits(t *testing.T) {
+	for _, d := range []float64{4.999, 5, 5.001, 60, 120, 300, 599.999, 600, 600.001} {
+		var s Timeline
+		s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: d, Width: 1024, Height: 320}}})
+		valid := d >= 5 && d <= 600
+		if (s.ExportError == "") != valid {
+			t.Fatal(d, s)
+		}
+		if valid && (s.VideoRate < 516000 || s.AudioRate < 64000 || s.FPS < 20 || s.Width != 720 || s.Height != 1280 || float64(s.VideoRate+s.AudioRate)*d/8 > 92_000_000) {
+			t.Fatal(d, s)
+		}
+	}
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: 3, Width: 1080, Height: 1920}, {ID: 2, Duration: 2, Width: 1920, Height: 1080}}})
+	if s.ExportError != "" {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "trim", ID: 1, Start: "1", End: "3"})
+	if s.ExportError == "" {
+		t.Fatal(s)
+	}
+}
+
+func TestMultipleSegments(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 1, Duration: 30, Width: 640, Height: 480}, {ID: 2, Duration: 12, Width: 480, Height: 720}, {ID: 3, Duration: 1, Width: 480, Height: 720}}})
+	act := func(op string) { s.apply(Action{ID: 1, Op: op}) }
+	trim := func(a, b string) { s.apply(Action{ID: 1, Op: "trim", Start: a, End: b}) }
+	trim("2", "5")
+	act("append")
+	if s.Clips[0].Segments[1].Start != "5" || s.Count != 4 {
+		t.Fatal(s)
+	}
+	trim("10", "15")
+	act("append")
+	trim("21", "24")
+	act("earlier")
+	c := s.Clips[0]
+	if c.Active != 1 || c.Segments[1].In != 21 || c.Segments[2].Offset != 6 || c.Overlap || s.Duration != 24 {
+		t.Fatal(s)
+	}
+	act("batch")
+	if s.Short != 1 || s.Omitted != 4 || s.Skipped != 1 || s.Count != 6 || s.Duration != 17 {
+		t.Fatal(s)
+	}
+	if s.Clips[1].Segments[1].End != "12" || s.Clips[2].Length != 1 {
+		t.Fatal(s)
+	}
+	trim("3", "6")
+	if !s.Clips[0].Overlap || s.Clips[1].Segments[0].In != 2 {
+		t.Fatal(s)
+	}
+	trim("9", "2")
+	act("append")
+	if s.Invalid != 1 || s.Count != 6 || s.ExportError == "" {
+		t.Fatal(s)
+	}
+	act("deletePart")
+	if s.Invalid != 0 || s.Clips[0].Overlap || s.Clips[0].Active != 1 || s.Duration != 14 {
+		t.Fatal(s)
+	}
+	act("deletePart")
+	act("deletePart")
+	if len(s.Clips[0].Segments) != 1 || s.Count != 4 {
+		t.Fatal(s)
+	}
+}
+
+func TestOneSourceMultipleCuts(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{{ID: 4, Duration: 900, Width: 640, Height: 480}}})
+	s.apply(Action{ID: 4, Op: "trim", Start: "1.5", End: "4"})
+	s.apply(Action{ID: 4, Op: "append"})
+	if s.ExportError == "" {
+		t.Fatal(s)
+	}
+	s.apply(Action{ID: 4, Op: "trim", Start: "700", End: "702.5"})
+	if s.Duration != 5 || s.ExportError != "" || s.Count != 2 || len(s.Clips) != 1 {
+		t.Fatal(s)
+	}
+	s.apply(Action{ID: 4, Op: "part", Index: 0})
+	s.apply(Action{ID: 4, Op: "later"})
+	if s.Clips[0].Active != 1 || s.Clips[0].Segments[0].In != 700 {
+		t.Fatal(s)
+	}
+}
