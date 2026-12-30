@@ -101,6 +101,7 @@ async function run(){
  send({Op:'earlier',ID:1})
  const multi=send({Op:'trim',ID:2,Start:'0',End:'2'})
  assert.equal(multi.Count,3);assert.equal(multi.Duration,5)
+ await require('./preview.cjs')(multi,records)
  const joined=await combine(multi,records,new AbortController().signal,()=>{})
  fs.writeFileSync('.build/multi-go-output.mp4',new Uint8Array(await joined.file.arrayBuffer()))
  const multiInput=mediaInput(joined.file)

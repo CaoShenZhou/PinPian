@@ -68,15 +68,15 @@ async function addAudio(track,source,clip,signal) {
     }
   } finally {await it?.return()}
 }
-async function addVideo(track,source,clip,ctx,signal,report,fit) {
+async function addVideo(track,source,clip,ctx,signal,report,fit,skip=0) {
   const width=ctx.canvas.width,height=ctx.canvas.height;
   const start=Math.max(0,await track.getFirstTimestamp());
   const sink=new M.CanvasSink(track,{width,height,fit,poolSize:3});
   const length=clip.Out-clip.In;
   const frame0=Math.round(clip.Offset*FPS);
   const n=Math.round((clip.Offset+length)*FPS)-frame0,step=length/n;
-  function* times(){for(let i=0;i<n;i++)yield Math.max(start,clip.In+i*step)}
-  let i=0;
+  function* times(){for(let i=skip;i<n;i++)yield Math.max(start,clip.In+i*step)}
+  let i=skip;
   for await(const frame of sink.canvasesAtTimestamps(times())){
     assertActive(signal);
     if(!frame)throw Error('该片段没有可用画面');

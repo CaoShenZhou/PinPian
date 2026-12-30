@@ -76,11 +76,11 @@ for(const [attr,id] of [['data-dir','dir'],['data-file','files']]){
   document.querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>el(id).click());
   el(id).onchange=e=>{loadFiles(Array.from(e.target.files));e.target.value=''}
 }
-window.ondragover=e=>{e.preventDefault();if(!controller&&!box.open)el('drop').hidden=false};
+window.ondragover=e=>{e.preventDefault();if(!controller&&!box.open&&!el('review').open)el('drop').hidden=false};
 window.ondragleave=e=>{if(!e.relatedTarget)el('drop').hidden=true};
 window.ondrop=e=>{
   e.preventDefault();el('drop').hidden=true;
-  if(controller||box.open)return;
+  if(controller||box.open||el('review').open)return;
   const dt=e.dataTransfer,roots=Array.from(dt.items||[],i=>i.webkitGetAsEntry?.()).filter(Boolean);
   loadFiles(roots.length?[]:Array.from(dt.files),roots)
 };
@@ -215,6 +215,8 @@ function update(){
   el('partNote').textContent='时间段有重叠，重叠部分会重复播放。';
   el('kept').textContent=p.Error?'':(c.Segments.length>1?'本段 ':'保留 ')+fixed(p.Out-p.In)+' 秒';
   el('play').disabled=!!p.Error;el('batch').disabled=n<2||!!c.Invalid;el('merge').disabled=!!state.ExportError;
+  el('preview').disabled=!!state.Invalid||state.Clips.some(x=>x.Segments.some(s=>
+    Math.round((s.Offset+s.Out-s.In)*state.FPS)<=Math.round(s.Offset*state.FPS)));
   el('append').disabled=el('playParts').disabled=!!c.Invalid;
   const a=p.Error?0:100*p.In/c.Duration,b=p.Error?100:100*p.Out/c.Duration;
   el('left').style.left=el('range').style.left=a+'%';
@@ -307,7 +309,7 @@ el('playParts').onclick=()=>{
   editPart('part',0);setContinuous(true);resumePreview()
 };
 video.onclick=el('play').onclick=play;
-window.onkeydown=e=>{if(e.code==='Space'&&state?.Selected&&!box.open&&!el('help').open&&!['INPUT','SELECT','BUTTON'].includes(e.target.tagName)){e.preventDefault();play()}};
+window.onkeydown=e=>{if(!el('review').open&&e.code==='Space'&&state?.Selected&&!box.open&&!el('help').open&&!['INPUT','SELECT','BUTTON'].includes(e.target.tagName)){e.preventDefault();play()}};
 el('fit').onchange=()=>video.classList.toggle('crop',el('fit').value==='cover');
 el('merge').onclick=async()=>{
   if(controller||!state||state.ExportError)return;
