@@ -31,7 +31,8 @@ function editBounds(s){
 const stickerDialog=el('stickerDialog'),layer=el('stickerLayer');
 const selectedSticker=()=>studio?.draft[studio.index];
 function releaseUnusedStickers(){
-  const keep=new Set();
+  const keep=new Set((template||[]).map(s=>s.Image));
+  if(pipeline)for(const c of sourceTimeline.Clips)for(const p of c.Segments)for(const s of p.Stickers||[])keep.add(s.Image);
   for(const c of state.Clips)for(const p of c.Segments)for(const s of p.Stickers||[])keep.add(s.Image);
   for(const [id,asset] of stickerAssets){
     if(!keep.has(id)){asset.bitmap.close?.();stickerAssets.delete(id)}
@@ -77,7 +78,7 @@ function closeStudio(save){
   clearTimeout(studio.timer);
   studio.player.close();studio=null;
   stickerDialog.close();
-  el('stickerFrame').getContext('2d').clearRect(0,0,360,640);
+  el('stickerFrame').getContext('2d').clearRect(0,0,el('stickerFrame').width,el('stickerFrame').height);
   if(save){dispatch('stickers',state.Selected,{Stickers:draft});buildParts()}
   releaseUnusedStickers()
 }
@@ -100,6 +101,16 @@ el('editStickers').onclick=()=>{
     if(studio)closeStudio(false);
     notify('无法打开贴纸编辑器',e.message)
   }
+};
+el('layerOpacity').oninput=e=>{
+  const s=selectedSticker();if(!s||!pipeline)return;
+  s.Opacity=Number(e.target.value);
+  el('opacityValue').textContent=s.Opacity;
+  drawDraft()
+};
+el('pinTopRight').onclick=()=>{
+  const s=selectedSticker();if(!s)return;
+  pauseSticker();constrainSticker(s,1,0);drawDraft()
 };
 el('stickerCancel').onclick=()=>closeStudio(false);
 el('stickerSave').onclick=()=>closeStudio(true);
@@ -125,8 +136,8 @@ el('stickerSeek').oninput=e=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&studio)pauseSticker()});
 
 function constrainSticker(s,x,y){
-  const {w,h}=stickerBox(s,0,studio.length,720,1280,s.Size);
-  const left=w/1440,top=h/2560;
+  const {w,h}=stickerBox(s,0,studio.length,layer.width,layer.height,s.Size);
+  const left=w/(layer.width*2),top=h/(layer.height*2);
   s.X=Math.max(left,Math.min(1-left,x));s.Y=Math.max(top,Math.min(1-top,y))
 }
 function refreshStickers(){
@@ -137,7 +148,9 @@ function refreshStickers(){
     opt.value=i;pick.append(opt);opt.selected=i===studio.index
   });
   el('stickerControls').hidden=el('saveToLibrary').hidden=!s;
+  el('opacityField').hidden=!pipeline;
   if(s){
+    el('layerOpacity').value=el('opacityValue').textContent=s.Opacity??100;
     for(const key of motionKeys)el('pulse'+key).value=s.Motion[key];
     el('stickerRaise').disabled=studio.index===studio.draft.length-1;
     for(const key of ['Size','To','Delay'])el('sticker'+key).value=s[key];
@@ -179,6 +192,10 @@ function addSticker(bitmap,name,template){
   stickerAssets.set(id,{bitmap,name});
   const shift=(studio.draft.length%4)*.07;
   const s=template?{...template,Image:id}:{Image:id,X:.5+shift,Y:.5+shift,Size:38,To:24,Delay:0,Ease:'heartbeat',Motion:{...motionDefaults}};
+  if(pipeline&&!template){
+    s.Ease='static';s.Size=22;
+    if(!studio.draft.length){s.X=1;s.Y=0}
+  }
   constrainSticker(s,s.X,s.Y);
   studio.draft.push(s);studio.index=studio.draft.length-1;
   el('stickerError').hidden=true;
@@ -450,7 +467,7 @@ layer.onpointerdown=e=>{
   const point=layerPoint(e);
   for(let i=studio.draft.length-1;i>=0;i--){
     const s=studio.draft[i],r=editBounds(s);
-    if(!r.w||point.x*720<r.x||point.x*720>r.x+r.w||point.y*1280<r.y||point.y*1280>r.y+r.h)continue;
+    if(!r.w||point.x*layer.width<r.x||point.x*layer.width>r.x+r.w||point.y*layer.height<r.y||point.y*layer.height>r.y+r.h)continue;
     studio.index=i;studio.drag={id:e.pointerId,dx:s.X-point.x,dy:s.Y-point.y};
     layer.focus({preventScroll:true});layer.setPointerCapture(e.pointerId);refreshStickers();break
   }
@@ -468,5 +485,5 @@ layer.onkeydown=e=>{
   if(!s||!delta)return;
   e.preventDefault();pauseSticker();
   const step=e.shiftKey?10:1;
-  constrainSticker(s,s.X+delta[0]*step/720,s.Y+delta[1]*step/1280);drawDraft()
+  constrainSticker(s,s.X+delta[0]*step/layer.width,s.Y+delta[1]*step/layer.height);drawDraft()
 };

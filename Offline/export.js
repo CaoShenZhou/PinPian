@@ -63,7 +63,7 @@ function paintStickers(ctx,stickers,time,length){
     const {x,y,w,h}=stickerBox(s,time,length,ctx.canvas.width,ctx.canvas.height);
     const opacity=s.Ease==='blink'?animationLevel(s,time-s.Delay):1;
     if(!w||!h||!opacity)continue;
-    ctx.save();ctx.globalAlpha=opacity;
+    ctx.save();ctx.globalAlpha=opacity*(s.Opacity??100)/100;
     ctx.drawImage(stickerAssets.get(s.Image).bitmap,x,y,w,h);
     ctx.restore()
   }
@@ -73,8 +73,8 @@ function paintStickers(ctx,stickers,time,length){
 function paintVideo(ctx,frame,crop){
   const {width,height}=ctx.canvas;
   if(!crop){ctx.drawImage(frame,0,0,width,height);return}
-  const x=Math.round(crop.Left*width/720),y=Math.round(crop.Top*height/1280);
-  const w=Math.round(crop.Right*width/720)-x,h=Math.round(crop.Bottom*height/1280)-y;
+  const x=Math.round(crop.Left*width/(crop.Width||720)),y=Math.round(crop.Top*height/(crop.Height||1280));
+  const w=Math.round(crop.Right*width/(crop.Width||720))-x,h=Math.round(crop.Bottom*height/(crop.Height||1280))-y;
   ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
   if(w&&h)ctx.drawImage(frame,x,y,w,h,x,y,w,h)
 }
@@ -283,7 +283,7 @@ function nextRate(rate,bytes) {
   return Math.max(560000,Math.floor(rate*Math.min(.84,90_000_000/bytes)));
 }
 async function encodeTracks(plan,records,signal,report,rate,attempt) {
-  const width=720,height=1280;
+  const {Width:width,Height:height}=plan;
   const output=new M.Output({format:new M.Mp4OutputFormat({fastStart:false}),target:new M.NullTarget()});
   const tracks={v:[],a:[],seconds:Math.round(plan.Duration*FPS)/FPS};
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
@@ -359,16 +359,18 @@ async function muxTracks(tracks,video,audio,signal){
     return new Blob([target.buffer],{type:'video/mp4'})
   }catch(e){await output.cancel().catch(()=>{});throw e}
 }
-async function verifyMP4(file,signal){
+async function verifyMP4(file,signal,plan={Width:720,Height:1280}){
   if(!file.size||file.size>MAX_SIZE)throw Error('成片超过 100 MB。');
   const input=mediaInput(file);
   try{
     const v=await input.getPrimaryVideoTrack(),a=await input.getPrimaryAudioTrack();
     if(!v||!a||await v.getCodec()!=='avc'||await a.getCodec()!=='aac')throw Error('成片缺少 H.264 或 AAC 轨道。');
     const width=await v.getDisplayWidth(),height=await v.getDisplayHeight();
-    if(width!==720||height!==1280)throw Error('成片尺寸不符。');
+    if(width!==plan.Width||height!==plan.Height)throw Error('成片尺寸不符。');
     const duration=await input.computeDuration(),vd=await v.computeDuration(),ad=await a.computeDuration();
-    if(!Number.isFinite(duration)||duration<5||duration>600||vd<5||vd>600||Math.abs(vd-ad)>.08)
+    const min=plan.Pipeline?1/FPS-1e-5:5;
+    if(!Number.isFinite(duration)||duration<min||duration>600||vd<min||vd>600||Math.abs(vd-ad)>.08||
+       (plan.Pipeline&&Math.abs(vd-plan.Duration)>1/FPS))
       throw Error('成片时长或音视频同步校验失败。');
     assertActive(signal);
     const [vs,as]=await Promise.all([v.computePacketStats(),a.computePacketStats()]);
@@ -380,11 +382,12 @@ async function verifyMP4(file,signal){
 }
 async function combine(plan,records,signal,report) {
   assertActive(signal);
+  if(plan.Pipeline&&plan.Clips.length!==1)throw Error('每次编码只能包含一条源视频。');
   if(plan.Invalid||!plan.Clips.length||plan.ExportError)throw Error(plan.ExportError||'请检查各片段的时间。');
-  if(!(plan.Duration>=5&&plan.Duration<=600))throw Error('合并时长须在 5～600 秒之间。');
+  if(plan.Pipeline?(Math.round(plan.Duration*FPS)<1||plan.Duration>600):!(plan.Duration>=5&&plan.Duration<=600))throw Error(plan.Pipeline?'单条视频须在一帧到 600 秒之间。':'合并时长须在 5～600 秒之间。');
   checkBrowser();
   let rate=plan.VideoRate;
-  if(!await M.canEncodeVideo('avc',{width:720,height:1280,bitrate:rate,frameRate:FPS}))
+  if(!await M.canEncodeVideo('avc',{width:plan.Width,height:plan.Height,bitrate:rate,frameRate:FPS}))
     throw Error('当前浏览器无法编码此尺寸的 H.264 视频，请尝试新版 Chrome。');
   if(!await M.canEncodeAudio('aac',{sampleRate:SAMPLE_RATE,numberOfChannels:2,bitrate:128000}))
     throw Error('当前浏览器无法编码 AAC 音频，请在新版 Chrome 中打开。');
@@ -395,12 +398,12 @@ async function combine(plan,records,signal,report) {
     const audio=trackBudget(tracks.a,tracks.seconds,67000,72000);
     let bytes=video.actual+video.extra*tracks.v.length+audio.actual+audio.extra*tracks.a.length;
     if(bytes<=MAX_SIZE){
-      report(.95,'正在封装竖版 MP4');
+      report(.95,'正在封装 MP4');
       const file=await muxTracks(tracks,video,audio,signal);
       bytes=file.size;
       if(bytes<=MAX_SIZE){
         report(.98,'正在检查文件大小、时长与音视频参数');
-        const stats=await verifyMP4(file,signal);
+        const stats=await verifyMP4(file,signal,plan);
         assertActive(signal);
         return {file,stats}
       }

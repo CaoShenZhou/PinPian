@@ -1,20 +1,20 @@
 const cropDialog=el('cropDialog'),cropSource=el('cropSource'),cropBox=el('cropBox');
 const cropImage=el('cropImage'),cropResult=el('cropResult'),cropSeek=el('cropSeek');
-const fullCrop={Left:0,Top:0,Right:720,Bottom:1280};
+const fullCrop=()=>({Left:0,Top:0,Right:state.Width,Bottom:state.Height});
 let cropping=null;
 
 function showClipCrop(part){
   video.classList.toggle('crop',el('fit').value==='cover');
   const r=part.Crop;
-  video.style.clipPath=r?'inset('+[r.Top/1280,1-r.Right/720,1-r.Bottom/1280,r.Left/720].map(v=>100*v+'%').join(' ')+')':''
+  video.style.clipPath=r?'inset('+[r.Top/state.Height,1-r.Right/state.Width,1-r.Bottom/state.Height,r.Left/state.Width].map(v=>100*v+'%').join(' ')+')':''
 }
 function setCrop(rect){
   const {Left,Top,Right,Bottom}=rect;
   cropping.draft=rect;
-  cropBox.style.left=100*Left/720+'%';
-  cropBox.style.top=100*Top/1280+'%';
-  cropBox.style.width=100*(Right-Left)/720+'%';
-  cropBox.style.height=100*(Bottom-Top)/1280+'%';
+  cropBox.style.left=100*Left/state.Width+'%';
+  cropBox.style.top=100*Top/state.Height+'%';
+  cropBox.style.width=100*(Right-Left)/state.Width+'%';
+  cropBox.style.height=100*(Bottom-Top)/state.Height+'%';
   el('cropSize').textContent='保留区域 '+(Right-Left)+' × '+(Bottom-Top);
   drawCropResult()
 }
@@ -22,7 +22,7 @@ function drawCropResult(){
   const {frame,part,time,draft}=cropping;
   if(!frame)return;
   const ctx=cropResult.getContext('2d');
-  paintVideo(ctx,frame,draft);
+  paintVideo(ctx,frame,{...draft,Width:state.Width,Height:state.Height});
   if(part.Stickers?.length)paintStickers(ctx,part.Stickers,time,part.Length)
 }
 
@@ -78,7 +78,7 @@ el('editCrop').onclick=async()=>{
   const at=video.currentTime;
   cropSeek.value=at>=part.In&&at<part.Out?Math.floor((at-part.In)/(part.Out-part.In)*count):0;
   cropTime();
-  setCrop(part.Crop||fullCrop);
+  setCrop(part.Crop||fullCrop());
   cropDialog.showModal();
   try{
     edit.input=mediaInput(records.get(c.ID).file);
@@ -108,26 +108,26 @@ function closeCrop(save,Crop){
 
 el('cropSave').onclick=()=>{
   const r=cropping.draft;
-  closeCrop(true,r.Left===0&&r.Top===0&&r.Right===720&&r.Bottom===1280?null:r)
+  closeCrop(true,r.Left===0&&r.Top===0&&r.Right===state.Width&&r.Bottom===state.Height?null:r)
 };
 el('cropRemove').onclick=()=>closeCrop(true,null);
 el('cropCancel').onclick=()=>closeCrop(false);
 cropDialog.oncancel=e=>{e.preventDefault();closeCrop(false)};
-el('cropReset').onclick=()=>setCrop(fullCrop);
+el('cropReset').onclick=()=>setCrop(fullCrop());
 
 function adjustCrop(rect,handle,dx,dy){
   const {Left,Top,Right,Bottom}=rect;
   const limit=(n,low,high)=>Math.min(high,Math.max(low,Math.round(n)));
   if(!handle){
-    dx=limit(dx,-Left,720-Right);dy=limit(dy,-Top,1280-Bottom);
+    dx=limit(dx,-Left,state.Width-Right);dy=limit(dy,-Top,state.Height-Bottom);
     return {Left:Left+dx,Right:Right+dx,Top:Top+dy,Bottom:Bottom+dy}
   }
   // Each edge moves independently. The opposite edge stays in place.
   return {
     Left:handle.includes('w')?limit(Left+dx,0,Right-1):Left,
-    Right:handle.includes('e')?limit(Right+dx,Left+1,720):Right,
+    Right:handle.includes('e')?limit(Right+dx,Left+1,state.Width):Right,
     Top:handle.includes('n')?limit(Top+dy,0,Bottom-1):Top,
-    Bottom:handle.includes('s')?limit(Bottom+dy,Top+1,1280):Bottom
+    Bottom:handle.includes('s')?limit(Bottom+dy,Top+1,state.Height):Bottom
   }
 }
 cropBox.onpointerdown=e=>{
@@ -140,8 +140,8 @@ cropBox.onpointerdown=e=>{
 cropBox.onpointermove=e=>{
   const drag=cropping?.drag;
   if(!drag||drag.id!==e.pointerId)return;
-  setCrop(adjustCrop(drag.rect,drag.handle,(e.clientX-drag.x)*720/drag.bounds.width,
-    (e.clientY-drag.y)*1280/drag.bounds.height))
+  setCrop(adjustCrop(drag.rect,drag.handle,(e.clientX-drag.x)*state.Width/drag.bounds.width,
+    (e.clientY-drag.y)*state.Height/drag.bounds.height))
 };
 cropBox.onlostpointercapture=()=>{if(cropping)cropping.drag=null};
 cropBox.onkeydown=e=>{

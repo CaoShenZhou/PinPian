@@ -36,7 +36,7 @@ for(const id of ['stickerDialog','stickerLibrary','cropDialog']){
 const support=fs.readFileSync('Offline/export.js','utf8').split('function mediaInput')[0]+
  '\nfunction previewCuts({Clips}){return Clips[0].Segments}'+
  '\nclass CutPreview{constructor(c,f,fit,a,d,report){this.end=Math.round(c[0].Length*30);this.report=report}seek(frame,playing){this.report(frame,playing,"")}close(){}}\n'
-const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/crop.js','utf8')+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position,pasteSticker})')
+const code=vm.runInThisContext(support+fs.readFileSync('Offline/pipeline.js','utf8')+'\n'+src+'\n'+fs.readFileSync('Offline/crop.js','utf8')+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position,pasteSticker})')
 async function test(){
  assert.ok(await code.ready)
  await code.loadFiles(['a','b'].map(x=>new File(['sample'],x+'.mp4',{type:'video/mp4'})))
@@ -504,6 +504,43 @@ async function test(){
  console.log('PASS: persistent sticker and effect presets across videos, independent edits, removal and temporary storage')
  get('clear').click()
  assert.ok(!get('empty').hidden)
+ get('modeBatch').click()
+ assert.equal(get('formats').hidden,false)
+ await code.loadFiles(['left','right'].map(x=>new File(['sample'],x+'.mp4',{type:'video/mp4'})))
+ const initial=code.getState().Clips[0].ID
+ get('editStickers').click()
+ dom.querySelector('[data-shape=star]').click()
+ get('pinTopRight').click()
+ get('layerOpacity').oninput({target:{value:'84'}})
+ get('stickerSave').click()
+ const star=art()[0]
+ assert.ok(star.X>.85 && star.Y<.15 && star.Ease==='static')
+ get('clip'+(initial+1)).click()
+ get('append').click()
+ await code.loadFiles([new File(['sample'],'third.mov',{type:'video/quicktime'})])
+ for(const ratio of ['1:1','9:16','16:9']){
+   dom.querySelector('[data-aspect="'+ratio+'"]').click()
+   const st=code.getState()
+   assert.equal(st.Count,4)
+   assert.equal(get('summary').textContent,'3 条视频 → 3 个 MP4')
+   assert.match(get('preview').textContent,/预览当前视频/)
+   for(const c of st.Clips)assert.equal(c.Segments[0].Offset,0)
+   assert.equal(layer.width,st.Width)
+   assert.equal(get('reviewCanvas').height,st.Height/3)
+   for(const clip of st.Clips)for(const part of clip.Segments){
+     const item=part.Stickers[0]
+     assert.equal(item.Image,star.Image)
+     assert.equal(item.Opacity,84)
+     assert.ok(item.X>.85&&item.Y<.15)
+   }
+ }
+ get('modeMerge').click()
+ assert.ok(code.getState().Clips.every(c=>c.Segments.every(p=>!p.Stickers?.length)))
+ assert.equal(layer.width,720)
+ get('modeBatch').click()
+ assert.equal(art()[0].Image,star.Image)
+ get('clear').click()
+ console.log('PASS: pipeline sync, appended files and cuts, ratios, independent original layers')
  console.log('PASS: segment controls, preview sequence, batch, validation and deletion')
 }
 test().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})

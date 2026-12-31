@@ -4,7 +4,6 @@ let state,uid=0,controller,videoUrl,saveUrl,playingId=0;
 const fixed=n=>String(Math.round(n*1000)/1000);
 const current=()=>state.Clips.find(c=>c.ID===state.Selected);
 const activePart=()=>{const c=current();return c?.Segments[c.Active]};
-const dispatch=(Op,ID=state?.Selected,extra={})=>state=JSON.parse(window.timeline(JSON.stringify({Op,ID,...extra})));
 function clock(n){
   const cs=Math.max(0,Math.round(n*100)),pad=v=>String(v).padStart(2,'0');
   return (cs>=360000?Math.floor(cs/360000)+':':'')+pad(Math.floor(cs/6000)%60)+':'+pad(Math.floor(cs/100)%60)+'.'+pad(cs%100);
@@ -22,7 +21,32 @@ function stop(){
 }
 box.oncancel=e=>{e.preventDefault();stop()};
 el('close').onclick=stop;
-box.onclose=()=>{if(!box.open && saveUrl){URL.revokeObjectURL(saveUrl);saveUrl=null}};
+box.onclose=()=>{
+  if(box.open)return;
+  if(saveUrl){URL.revokeObjectURL(saveUrl);saveUrl=null}
+  for(const link of el('outputs').querySelectorAll('a'))URL.revokeObjectURL(link.href);
+  el('outputs').replaceChildren()
+};
+function showOutputs({file,outputs,errors}){
+  const count=outputs.length,multiple=count>1;
+  notify('已导出 '+count+' / '+state.Clips.length+' 个独立 MP4',[
+    aspect+'　'+state.Width+' × '+state.Height,
+    ...(multiple?[]:[outputs[0].name]),
+    ...errors.map(msg=>'未导出　'+msg)
+  ].join('\n'));
+  if(multiple)for(const item of outputs){
+    const link=tag('a','outputFile'),info=tag('span','info');
+    link.download=item.name;
+    link.href=URL.createObjectURL(item.file);
+    link.title=item.name;
+    info.append(tag('b','name',item.name),tag('small','',clock(item.duration)+' · '+(item.file.size/1e6).toFixed(2)+' MB'));
+    link.append(info,tag('span','','保存 MP4'));
+    el('outputs').append(link)
+  }
+  saveUrl=URL.createObjectURL(file);
+  Object.assign(el('save'),{href:saveUrl,download:multiple?'拼片-批量导出.zip':outputs[0].name,
+    textContent:multiple?'全部保存为 ZIP':'保存 MP4',hidden:false})
+}
 el('helpBtn').onclick=()=>{pausePreview();el('help').showModal()};
 el('ok').onclick=()=>el('help').close();
 async function* entries(entry){
@@ -108,6 +132,7 @@ function buildList(){
   })
 }
 function render(){
+  setupFormat();
   const c=current(),exists=!!c;
   el('empty').hidden=el('bottom').hidden=exists;el('workspace').hidden=$('footer').hidden=!exists;
   document.querySelectorAll('#top button[data-dir],#top button[data-file]').forEach(b=>b.hidden=!exists);
@@ -126,7 +151,7 @@ function render(){
   el('name').textContent=c.Name;el('size').textContent=c.Width+' × '+c.Height;
   el('duration').textContent='/  '+clock(c.Duration);el('limit').textContent=fixed(c.Duration)+' 秒';
   el('count').textContent=state.Clips.length;
-  el('settings').innerHTML='9:16　720 × 1280　30 fps<br>MP4 · H.264 + AAC';
+
   buildParts();position()
 }
 function seekToPart(){
@@ -192,7 +217,7 @@ function buildParts(){
     rows.append(row)
   });
   el('partTools').hidden=el('playParts').hidden=!many;
-  el('summary').textContent=state.Clips.length+' 个视频 · '+state.Count+' 个片段';
+  el('summary').textContent=pipeline?state.Clips.length+' 条视频 → '+state.Clips.length+' 个 MP4':state.Clips.length+' 个视频 · '+state.Count+' 个片段';
   refreshSelection()
 }
 // Maintain the same input nodes while tabbing, typing or selecting text.
@@ -225,9 +250,9 @@ function editPart(op,index){
 for(const op of ['append','deletePart','earlier','later','reset'])el(op).onclick=()=>editPart(op);
 function update(){
   const c=current(),p=activePart(),n=state.Clips.length;
-  el('total').textContent=state.Invalid?state.Invalid+' 个片段有误':clock(state.Duration);
+  el('total').textContent=state.Invalid?state.Invalid+' 个片段有误':clock(pipeline?c.Length:state.Duration);
   el('total').classList.toggle('error',!!state.ExportError);
-  el('rule').textContent=state.ExportError||'5～600 秒　·　不超过 100 MB　·　导出后自动检查';
+  el('rule').textContent=state.ExportError||(pipeline?'每条最长 600 秒 · 每个文件不超过 100 MB':'5～600 秒　·　不超过 100 MB　·　导出后自动检查');
   el('rule').classList.toggle('error',!!state.ExportError);
   el('warn').hidden=!c.Invalid;
   el('warn').textContent=p.Error?'第 '+(c.Active+1)+' 段 · '+p.Error:'请检查标红片段的时间和倍速';
@@ -243,7 +268,7 @@ function update(){
   showClipCrop(p);
   showClipStickers();
   el('play').disabled=!!p.Error;el('batch').disabled=n<2||!!c.Invalid;el('merge').disabled=!!state.ExportError;
-  el('preview').disabled=!!state.Invalid||state.Clips.some(x=>x.Segments.some(s=>
+  el('preview').disabled=(pipeline?[c]:state.Clips).some(x=>x.Invalid||x.Segments.some(s=>
     Math.round((s.Offset+s.Length)*state.FPS)<=Math.round(s.Offset*state.FPS)));
   el('append').disabled=el('playParts').disabled=!!c.Invalid;
   const a=p.Error?0:100*p.In/c.Duration,b=p.Error?100:100*p.Out/c.Duration;
@@ -340,6 +365,9 @@ el('playParts').onclick=()=>{
 };
 el('videoFrame').onclick=el('play').onclick=play;
 window.onkeydown=e=>{if(!el('review').open&&!el('cropDialog').open&&!el('stickerDialog').open&&e.code==='Space'&&state?.Selected&&!box.open&&!el('help').open&&!['INPUT','SELECT','BUTTON'].includes(e.target.tagName)){e.preventDefault();play()}};
+el('modeBatch').onclick=()=>changeMode(true);
+el('modeMerge').onclick=()=>changeMode(false);
+for(const b of document.querySelectorAll('[data-aspect]'))b.onclick=()=>changeMode(true,b.dataset.aspect);
 el('fit').onchange=()=>showClipCrop(activePart());
 el('merge').onclick=async()=>{
   if(controller||!state||state.ExportError)return;
@@ -347,6 +375,15 @@ el('merge').onclick=async()=>{
   controller=new AbortController();
   const signal=controller.signal;
   try{
+    if(pipeline){
+      notify('正在批量导出','请保持页面打开',true);
+      const result=await renderBatch({...state,Fit:el('fit').value},records,signal,(p,msg)=>{
+        el('title').textContent='正在批量导出  '+Math.floor(p*100)+'%';el('progress').value=p;el('msg').textContent=msg
+      });
+      showOutputs(result);
+      return
+    }
+    el('save').textContent='保存 MP4';el('save').download='拼片-竖版视频.mp4';
     notify('正在合并视频','请保持页面打开',true);
     const {file,stats:s}=await combine({...state,Fit:el('fit').value},records,signal,(p,name)=>{
       el('title').textContent='正在合并视频  '+Math.floor(100*p)+'%';el('progress').value=p;el('msg').textContent=name
@@ -370,7 +407,7 @@ async function initialize(){
     const bytes=Uint8Array.from(atob('__WASM__'),ch=>ch.charCodeAt(0));
     const {instance}=await WebAssembly.instantiate(bytes,go.importObject);
     go.run(instance);
-    dispatch('clear',0);
+    dispatch('clear',0);setupFormat();
     checkBrowser();
     document.querySelectorAll('[data-file],[data-dir]').forEach(b=>b.disabled=false);
     el('boot').textContent='支持 MP4、MOV、M4V 等浏览器可解码格式';

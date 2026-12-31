@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; connect-src https: http:; form-action 'none'">
-<title>拼片 · 竖版视频合并</title>
+<title>拼片 · 视频合并与批量处理</title>
 <style>
 :root{color-scheme:dark;--page:#131619;--panel:#1d2126;--border:#363c43;--mint:#77e6c2;--text:#f6f8fa;--gray:#a5adb8;--red:#ffab99}
 *{box-sizing:border-box}
@@ -56,8 +56,8 @@ article{padding:18px 22px;display:flex;flex-direction:column;gap:12px}
 article>.row{min-height:22px;padding:0}
 .dim{color:var(--gray);font-size:13px;white-space:nowrap}
 #screen{position:relative;flex:1;min-height:245px;overflow:hidden;border-radius:10px;background:#13161b;display:grid;place-items:center;container-type:size}
-#videoFrame,#clipStickers{display:block;width:auto;aspect-ratio:9/16;height:100%;max-width:100%;position:absolute;object-fit:contain;cursor:pointer;background:#000;outline:1px solid #40474d}
-@supports(width:1cqh){#videoFrame,#clipStickers{width:min(100cqw,56.25cqh);height:auto}}
+#videoFrame,#clipStickers{display:block;width:auto;aspect-ratio:var(--aspect,.5625);height:100%;max-width:100%;position:absolute;object-fit:contain;cursor:pointer;background:#000;outline:1px solid #40474d}
+@supports(width:1cqh){#videoFrame,#clipStickers{width:min(100cqw,calc(100cqh * var(--aspect,.5625)));height:auto}}
 #videoFrame{overflow:hidden}
 #video{position:absolute;display:block;inset:0;width:100%;height:100%;object-fit:contain}
 #video.crop{object-fit:cover}
@@ -70,6 +70,13 @@ article>.row{min-height:22px;padding:0}
 #settings{white-space:normal;line-height:1.65;text-align:right}
 #box p{font-variant-numeric:tabular-nums}
 #save{height:39px}
+#outputs{max-height:40vh;overflow:auto;text-align:left;margin-top:16px}
+#outputs:empty{display:none}
+.outputFile{display:flex;align-items:center;gap:12px;padding:10px 12px;color:var(--mint);background:#262c32;border-radius:9px;font-size:13px;text-decoration:none}
+.outputFile+.outputFile{margin-top:6px}
+.outputFile:hover{background:#303d42}
+.outputFile b{display:block;color:var(--text)}
+.outputFile small{display:block;margin-top:3px;color:var(--gray);font-size:12px}
 .toolbar{margin-top:2px;font-size:13px}
 #play{width:31px;height:31px;padding:0;border-radius:50%;font-size:13px}
 #kept{margin-left:auto;color:var(--mint);font-size:14px}
@@ -121,12 +128,12 @@ pre{white-space:pre-wrap;color:var(--gray);overflow-wrap:anywhere;font-size:12px
 #preview{height:45px;border-color:#50766c;background:#243b37;color:var(--mint)}
 #preview:hover{background:#2b4943}
 footer .buttons{flex-wrap:wrap}
-#review{width:min(560px,96vw);max-height:97vh;padding:16px 20px;text-align:left}
+#review{width:min(max(560px,calc(570px * var(--aspect,.5625))),96vw);max-height:97vh;padding:16px 20px;text-align:left}
 #review .row{padding:0;min-height:32px}
 #review h2{font-size:17px;margin:0}
 #reviewBack{color:var(--mint)}
 #reviewScreen{margin:12px 0;position:relative;display:grid;place-items:center;background:#101316;border-radius:10px;overflow:hidden;cursor:pointer}
-#reviewCanvas{display:block;background:black;height:clamp(140px,min(100dvh - 258px,145vw),720px);max-width:100%;aspect-ratio:9/16;width:auto;object-fit:contain}
+#reviewCanvas{display:block;background:black;width:min(100%,calc(clamp(140px,100dvh - 258px,720px) * var(--aspect,.5625)));aspect-ratio:var(--aspect,.5625);height:auto;object-fit:contain}
 #reviewStatus{position:absolute;max-width:90%;padding:8px 12px;background:#15191cdb;border-radius:9px;font-size:13px;overflow-wrap:anywhere}
 #reviewStatus:empty{display:none}
 #reviewSource{color:var(--mint);font-size:13px;min-width:0}
@@ -146,7 +153,7 @@ footer .buttons{flex-wrap:wrap}
 #stickerDialog h2{margin:0;font-size:18px;white-space:nowrap}
 #stickerGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,1.15fr);gap:20px;margin-top:14px}
 #stickerStudio{background:#111418;border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center}
-#stickerStage{position:relative;width:min(100%,max(150px,calc(56.25dvh - 140px)));aspect-ratio:9/16;background:#000;overflow:hidden}
+#stickerStage{position:relative;width:min(100%,max(150px,calc((100dvh - 249px) * var(--aspect,.5625))));aspect-ratio:var(--aspect,.5625);background:#000;overflow:hidden}
 #stickerStage canvas{position:absolute;inset:0;width:100%;height:100%}
 #stickerLayer{touch-action:none;cursor:grab}
 #stickerLayer:active{cursor:grabbing}
@@ -226,7 +233,7 @@ footer .buttons{flex-wrap:wrap}
 #cropViews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}
 #cropViews .dim{display:block;margin-bottom:7px}
 .cropStage{background:#101316;border-radius:10px;display:grid;place-items:center;height:clamp(180px,100dvh - 308px,600px);container-type:size;overflow:hidden}
-#cropSource,#cropResult{position:relative;display:block;width:min(100cqw - 24px,56.25cqh - 14px);aspect-ratio:9/16;height:auto;background:#000;outline:1px solid #464d56}
+#cropSource,#cropResult{position:relative;display:block;width:min(100cqw - 24px,(100cqh - 24px) * var(--aspect,.5625));aspect-ratio:var(--aspect,.5625);height:auto;background:#000;outline:1px solid #464d56}
 #cropSource{touch-action:none;user-select:none}
 #cropImage{display:block;width:100%;height:100%}
 #cropBox{position:absolute;cursor:move;outline:2px solid var(--mint);touch-action:none;background:linear-gradient(90deg,transparent 33%,#fff7 33% 33.5%,transparent 33.5% 66.5%,#fff7 66.5% 67%,transparent 67%),linear-gradient(transparent 33%,#fff7 33% 33.4%,transparent 33.4% 66.6%,#fff7 66.6% 67%,transparent 67%)}
@@ -248,22 +255,48 @@ footer .buttons{flex-wrap:wrap}
 #cropDialog .row+ .row{margin:8px 0}
 #cropStatus{color:var(--mint)}
 @media(max-width:560px){#cropDialog{padding:12px}#cropViews{gap:8px}#cropViews .dim{font-size:11px}#cropDialog button{padding:0 9px}.cropStage{height:min(85vw,43dvh)}}
+#workflow{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.switches{display:flex;gap:3px;padding:4px;background:var(--panel);border:1px solid var(--border);border-radius:12px}
+.switches button{font-size:13px;height:32px;padding:0 14px;background:transparent;color:var(--gray);border-radius:8px}
+.switches button:hover{background:#30353c;color:white}
+.switches button[aria-pressed=true]{color:var(--mint);background:#28423d}
+#modeHint{font-size:13px;color:var(--gray)}
+#formats{display:flex;align-items:center;gap:10px}
+#formats button{display:flex;align-items:center;gap:7px}
+#formats i{width:17px;height:11px;border:1.5px solid currentColor;border-radius:2px}
+#formats [data-aspect="1:1"] i{width:13px;height:13px}
+#formats [data-aspect="9:16"] i{width:10px;height:16px}
+#pinTopRight{font-size:12px;color:var(--mint);padding:0 9px;height:30px}
+@media(max-width:1050px){#workflow{gap:8px}.switches button{padding:0 9px}#modeHint{font-size:12px}}
+@media(max-width:650px){#workflow{align-items:flex-start;flex-direction:column}#formats>span{display:none}.switches button{padding:0 7px}#formats button{gap:4px}}
 </style>
 <body>
 <main>
 <header>
-<div class="brand"><svg class="logo" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="7" y="9" rx="4" width="19" height="16"/><path d="M3 18V7Q3 4 6 4H19"/><path d="M14 13L20 17L14 21Z" stroke-width="1" fill="currentColor"/></svg>拼片<small>竖版视频合并</small></div>
+<div class="brand"><svg class="logo" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="7" y="9" rx="4" width="19" height="16"/><path d="M3 18V7Q3 4 6 4H19"/><path d="M14 13L20 17L14 21Z" stroke-width="1" fill="currentColor"/></svg>拼片<small>视频合并与批量处理</small></div>
 <div class="buttons" id="top"><span class="local">视频在本机处理</span><button hidden data-file>＋ 添加视频</button><button hidden data-dir>添加文件夹</button><button class="link" id="helpBtn">使用帮助</button></div>
 </header>
+<div id="workflow">
+<div class="switches" role="group" aria-label="处理方式">
+<button id="modeMerge" aria-pressed="true">合并剪辑</button><button id="modeBatch" aria-pressed="false">批量流水线</button>
+</div>
+<div id="formats" hidden><span class="dim">输出画幅</span>
+<div class="switches" role="group" aria-label="输出画幅">
+<button data-aspect="16:9" aria-pressed="true"><i></i>横版 16:9</button>
+<button data-aspect="1:1" aria-pressed="false"><i></i>正方形 1:1</button>
+<button data-aspect="9:16" aria-pressed="false"><i></i>竖版 9:16</button>
+</div></div>
+<span id="modeHint">按列表顺序合并为一个竖版视频</span>
+</div>
 <section id="empty">
 <svg width="200" height="132" viewBox="0 0 200 132" aria-hidden="true"><defs><linearGradient id="purple" x2=".5" y2="1"><stop stop-color="#d8cdff"/><stop offset="1" stop-color="#886cec"/></linearGradient><linearGradient id="mint" x2=".3" y2="1"><stop stop-color="#abf8df"/><stop offset="1" stop-color="#55c9a5"/></linearGradient></defs><rect x="25" y="15" width="126" height="88" rx="14" fill="url(#purple)" transform="rotate(-13 88 59)"/><g transform="rotate(7 111 72)"><rect x="45" y="27" width="131" height="91" rx="14" fill="url(#mint)"/><rect x="54" y="41" width="113" height="63" rx="7" fill="#224d48"/><path d="M57 35H166 M57 110H166" stroke="#24574d" stroke-width="5" stroke-dasharray="8 6"/><path d="M102 59V86L124 72Z" stroke="#90f1d0" stroke-width="4" stroke-linejoin="round" fill="#90f1d0"/></g><g fill="#bcacf8"><path d="M9 78Q9 89 0 89Q9 89 9 100Q9 89 18 89Q9 89 9 78"/></g><circle cx="167" cy="109" r="19" stroke="#1c272b" stroke-width="4" fill="white"/><path d="M167 102V116M160 109H174" stroke="#143830" stroke-width="3" stroke-linecap="round"/></svg>
 <h1>拖入视频文件夹</h1><p>自动查找子文件夹中的视频，按文件名排序</p>
 <div class="buttons"><button class="primary" data-dir disabled>选择文件夹</button><button data-file disabled>选择视频</button></div>
 <small id="boot">正在加载本地剪辑工具…</small>
 </section>
-<div id="bottom"><span>成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.12.0</span></div>
+<div id="bottom"><span id="spec">成片要求　9:16 竖版 · 720 × 1280 · 5～600 秒 · 不超过 100 MB</span><span>拼片 · Go 离线版 v1.13.1</span></div>
 <section id="workspace" hidden>
-<aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p>按列表顺序合并，可用上下箭头调整</p></aside>
+<aside><div class="row"><b>视频列表<span id="count"></span></b><button class="link" id="clear">清空</button></div><div id="list"></div><p id="listHint">按列表顺序合并，可用上下箭头调整</p></aside>
 <article>
 <div class="row"><b class="name" id="name"></b><span class="dim" id="size"></span><button id="editCrop" title="裁剪当前片段，框外填黑">裁剪画面</button><button id="editStickers" title="编辑当前片段的贴纸">＋ 贴纸</button><select id="fit" aria-label="全部片段的画面适配方式" title="应用到全部片段，先适配再裁剪"><option value="contain">保留全画面</option><option value="cover">居中裁切铺满</option></select></div>
 <div id="screen"><div id="videoFrame"><video id="video" preload="metadata" playsinline></video></div><canvas id="clipStickers" width="360" height="640" hidden></canvas></div>
@@ -287,7 +320,7 @@ footer .buttons{flex-wrap:wrap}
 <button id="batch">应用到全部</button>
 </div>
 <div id="warn" role="status" hidden></div><div id="partNote" hidden></div></article></section>
-<footer hidden><div class="stats"><div><b id="summary"></b><span class="dim">合并时长</span><span id="total"></span></div><span class="dim" role="status" id="rule"></span></div><div class="buttons"><span id="settings" class="dim"></span><button id="preview" title="按合并顺序预览全部视频">▶ 预览成片</button><button class="primary" id="merge">合并导出</button></div></footer>
+<footer hidden><div class="stats"><div><b id="summary"></b><span class="dim" id="totalLabel">合并时长</span><span id="total"></span></div><span class="dim" role="status" id="rule"></span></div><div class="buttons"><span id="settings" class="dim"></span><button id="preview" title="按合并顺序预览全部视频">▶ 预览成片</button><button class="primary" id="merge">合并导出</button></div></footer>
 </main>
 <input id="dir" type="file" webkitdirectory multiple hidden><input id="files" type="file" multiple accept="video/*,.mov,.m4v,.mp4,.webm,.mkv" hidden>
 <div id="drop" hidden>松开以添加视频</div>
@@ -298,7 +331,7 @@ footer .buttons{flex-wrap:wrap}
 <div class="cropStage"><div id="cropSource"><canvas id="cropImage" width="720" height="1280"></canvas>
 <div id="cropBox" tabindex="0" aria-label="用方向键移动裁剪框，按住 Shift 加快"><i data-edge="nw"></i><i data-edge="n"></i><i data-edge="ne"></i><i data-edge="e"></i><i data-edge="se"></i><i data-edge="s"></i><i data-edge="sw"></i><i data-edge="w"></i></div>
 </div></div></div>
-<div><span class="dim">成片 · 720 × 1280</span><div class="cropStage"><canvas id="cropResult" width="720" height="1280" aria-label="裁剪结果"></canvas></div></div>
+<div><span class="dim" id="cropLabel">成片 · 720 × 1280</span><div class="cropStage"><canvas id="cropResult" width="720" height="1280" aria-label="裁剪结果"></canvas></div></div>
 </div>
 <div class="row"><label for="cropSeek">查看原片</label><input id="cropSeek" type="range" min="0" step="1" value="0"><span id="cropTime" class="dim"></span></div>
 <div class="row"><output id="cropSize"></output><button id="cropReset">恢复全画面</button></div>
@@ -325,11 +358,12 @@ footer .buttons{flex-wrap:wrap}
 </div>
 <p class="error" id="stickerError" role="alert" hidden></p>
 <div id="stickerControls" hidden>
-<div class="row"><label style="flex:1;min-width:0">贴纸<select id="stickerPick"></select></label><button id="stickerDelete" class="link">删除</button></div>
+<div class="row"><label style="flex:1;min-width:0">贴纸<select id="stickerPick"></select></label><button id="pinTopRight">放到右上角</button><button id="stickerDelete" class="link">删除</button></div>
 <div id="stickerModes" role="group" aria-label="贴纸样式">
 <button data-mode="heartbeat">♥ 心跳</button><button data-mode="blink">◐ 显隐</button><button data-mode="static">静态</button>
 </div>
 <label class="sizeField"><span id="sizeLabel">最大尺寸</span><input id="stickerSize" aria-label="调整较大尺寸" type="range" min="1" max="100" step="1"><input id="stickerSizeValue" aria-label="较大尺寸百分比" type="number" min="1" max="100" step="1">%</label>
+<label class="sizeField" id="opacityField" hidden><span>不透明度</span><input id="layerOpacity" aria-label="贴纸不透明度" type="range" min="1" max="100" step="1"><output id="opacityValue">100</output>%</label>
 <label class="sizeField" id="smallField"><span id="toLabel">最小尺寸</span><input id="stickerTo" aria-label="调整较小尺寸" type="range" min="0" step="1"><input id="stickerToValue" aria-label="较小尺寸百分比" type="number" min="0" step="1">%</label>
 <div id="pulseOptions">
 <div class="row"><span class="dim">心跳节奏</span><div id="pulseKind" role="group" aria-label="心跳节奏"><button data-double="no">单跳</button><button data-double="yes">双跳</button></div></div>
@@ -375,14 +409,14 @@ footer .buttons{flex-wrap:wrap}
 </dialog>
 <dialog id="review" aria-labelledby="reviewTitle">
 <div class="row"><h2 id="reviewTitle">成片预览</h2><span class="dim" id="reviewFit"></span><button id="reviewBack" class="link">返回编辑 ✕</button></div>
-<div id="reviewScreen"><canvas id="reviewCanvas" width="360" height="640" aria-label="竖版成片预览"></canvas><span id="reviewStatus" role="status"></span></div>
+<div id="reviewScreen"><canvas id="reviewCanvas" width="360" height="640" aria-label="成片预览"></canvas><span id="reviewStatus" role="status"></span></div>
 <div class="row"><b class="name" id="reviewSource"></b><span id="reviewTime"></span></div>
 <input id="reviewSeek" aria-label="成片播放位置" type="range" min="0" step="1" value="0">
 <div id="reviewMarks" aria-hidden="true"></div>
 <div class="buttons"><button id="reviewPrev">上一段</button><button class="primary" id="reviewPlay" autofocus>暂停</button><button id="reviewNext">下一段</button></div>
 </dialog>
-<dialog id="box"><h2 id="title"></h2><p id="msg"></p><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
-<dialog id="help"><h2>使用拼片</h2><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速、裁剪和贴纸替换其他视频的剪辑设置。</p><p>选中片段，点「裁剪画面」。拖动四角或四边的控制点自由调整裁剪框，拖动框内移动选区，方向键可微调。框内画面保持原位和大小，框外填黑，贴纸仍可放在黑色区域。右侧预览成片，点「保存裁剪」应用到当前片段。输出保持 720 × 1280。</p><p>先按适配方式显示原片，再应用裁剪。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出竖版边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。复制图片或截图后点「从剪贴板导入」，也可以直接按 ⌘V 或 Ctrl+V 粘贴。剪贴板里的网址会先填入网址框，确认后再下载。点「网址导入」，粘贴 PNG、JPG 或 WebP 图片直链，按回车即可导入。如果网站限制跨域读取，可以复制图片本身，粘贴到网址框。在竖版画面内拖动贴纸，选择「静态」可让贴纸在整个片段中保持固定位置和大小。选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>「存入贴纸库」可保存当前图片和特效，或仅保存特效。在其他片段打开「贴纸库」，点「添加到本段」，也可以选中另一张图再点「套用特效」。贴纸库保存在本机浏览器中，清除浏览器数据可能会删除它。</p><p>点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
+<dialog id="box"><h2 id="title"></h2><p id="msg"></p><div id="outputs" aria-label="可分别下载的 MP4"></div><progress id="progress" max="1" hidden></progress><div class="buttons"><a class="save" hidden id="save" download="拼片-竖版视频.mp4">保存 MP4</a><button id="close">关闭</button></div></dialog>
+<dialog id="help"><h2>使用拼片</h2><p>「合并剪辑」沿用原来的竖版合并流程。「批量流水线」可选横版、正方形或竖版。打开贴纸编辑器，摆好位置后点「保存到全部视频」。已有和新加的视频共用同一组贴纸，各自的片段时间、倍速和裁剪保持独立。「预览当前视频」只播放选中的视频。点「批量导出」，每条视频生成一个独立 MP4，可以分别保存，也可一次下载 ZIP。每条最长 600 秒、最大 100 MB。</p><p>拖入文件夹或选择视频。可处理的编码取决于浏览器，推荐使用新版 Chrome 打开。无法读取的文件会单独提示。</p><p>每一行是一个片段。在「开始时间」和「结束时间」里填秒数（12.5）、分秒（01:12.5）或时分秒（1:02:03）。按 Tab 切换输入框，修改立即生效。也可拖动绿色手柄。点「＋ 添加片段」可从同一视频再选一段。绿色表示当前片段，紫色表示其他片段。重叠部分会按选择次数重复播放。</p><p>每段可单独设置 0.25～4 倍速。2 倍速时，原视频 10 秒的片段会播放 5 秒。开始和结束时间仍按原视频填写。重置本段会恢复全长和原速。</p><p>点片段切换编辑，按空格预览当前片段。「连播本视频」会从第一段开始按顺序播放。右侧上下箭头调整片段顺序，左侧上下箭头调整视频顺序。「应用到全部」会用当前视频的所有片段、倍速、裁剪和贴纸替换其他视频的剪辑设置。</p><p>选中片段，点「裁剪画面」。拖动四角或四边的控制点自由调整裁剪框，拖动框内移动选区，方向键可微调。框内画面保持原位和大小，框外填黑，贴纸仍可放在黑色区域。右侧预览成片，点「保存裁剪」应用到当前片段。输出画幅不变。</p><p>先按适配方式显示原片，再应用裁剪。「保留全画面」会将画面等比缩放、空白区域补黑。「居中裁切铺满」会裁掉超出画幅边界的部分。</p><p>选中片段后点「＋ 贴纸」，导入图片或添加内置图案。复制图片或截图后点「从剪贴板导入」，也可以直接按 ⌘V 或 Ctrl+V 粘贴。剪贴板里的网址会先填入网址框，确认后再下载。点「网址导入」，粘贴 PNG、JPG 或 WebP 图片直链，按回车即可导入。如果网站限制跨域读取，可以复制图片本身，粘贴到网址框。在画面内拖动贴纸，选择「静态」可让贴纸在整个片段中保持固定位置和大小。选择「心跳」可设置最小和最大尺寸、放大和缩小用时、单跳或双跳、每轮停顿与循环次数。填 0 轮会持续跳到片尾。「显隐」可设置显示和隐藏时长，以及淡入、淡出用时。淡入和淡出都设为 0 秒时直接切换。点「保存贴纸」后即可预览并导出。</p><p>「存入贴纸库」可保存当前图片和特效，或仅保存特效。在其他片段打开「贴纸库」，点「添加到本段」，也可以选中另一张图再点「套用特效」。贴纸库保存在本机浏览器中，清除浏览器数据可能会删除它。</p><p>在「合并剪辑」中点「预览成片」可在导出前连看所有视频的选段。拖动进度条定位，按空格播放或暂停，点「上一段」「下一段」检查接缝。按 Esc 返回编辑。</p><p>合并后须为 5～600 秒，导出 9:16 竖版 MP4，720 × 1280，H.264，30 帧/秒。保留第一条音轨，缺少声音时补静音。音频编码为 AAC。</p><p>导出后会检查视频平均码率至少 516 kbps、音频平均码率至少 64 kbps，文件最多 100 MB。超过大小限制会自动降低目标码率重试。检查通过后再点击「保存 MP4」，保存前请勿关闭页面。</p>
 <details><summary>项目与第三方组件许可</summary><pre>拼片 PinPian
 __PINPIAN_LICENSE__
 
@@ -397,6 +431,7 @@ __MB_LICENSE__</pre></details>
 <script>__RUNTIME__</script>
 <script>
 __EXPORT__
+__PIPELINE__
 __EDITOR__
 __CROP__
 __PREVIEW__

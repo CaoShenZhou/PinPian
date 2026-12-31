@@ -7,7 +7,8 @@ function previewCuts(plan){
 }
 function previewCanvas(){
   const canvas=document.createElement('canvas');
-  canvas.width=360;canvas.height=640;
+  const scale=state.Pipeline?3:2;
+  canvas.width=state.Width/scale;canvas.height=state.Height/scale;
   return canvas
 }
 async function readPreview(cuts,files,fit,start,signal,picture,sound){
@@ -172,7 +173,7 @@ function reviewProgress(frame,playing,message){
   if(reviewIndex>=cuts.length||cuts[reviewIndex].first>frame)reviewIndex=0;
   while(reviewIndex+1<cuts.length&&cuts[reviewIndex+1].first<=frame)reviewIndex++;
   const cut=cuts[reviewIndex];
-  el('reviewFit').textContent='9:16 · '+(cut.part.Crop?'已裁剪':player.fit==='cover'?'居中裁切铺满':'保留全画面');
+  el('reviewFit').textContent=(state.Pipeline?aspect:'9:16')+' · '+(cut.part.Crop?'已裁剪':player.fit==='cover'?'居中裁切铺满':'保留全画面');
   const label=(reviewIndex+1)+' / '+cuts.length+'　'+cut.name+' · 第 '+cut.number+' 段 · '+cut.part.Speed+'×';
   const source=el('reviewSource');
   if(source.textContent!==label)source.title=source.textContent=label;
@@ -195,13 +196,14 @@ function toggleReview(){
 function closeReview(){
   clearTimeout(seekTimer);
   player?.close();player=null;
-  reviewDisplay.clearRect(0,0,360,640);
+  reviewDisplay.clearRect(0,0,reviewDisplay.canvas.width,reviewDisplay.canvas.height);
   if(review.open)review.close()
 }
 el('preview').onclick=()=>{
   if(!state?.Count||controller||el('preview').disabled||review.open)return;
   pausePreview();
-  const cuts=previewCuts(state),fit=el('fit').value==='cover'?'cover':'contain';
+  const plan=state.Pipeline?filePlan(state,current()):state;
+  const cuts=previewCuts(plan),fit=el('fit').value==='cover'?'cover':'contain';
   try{
     player=new CutPreview(cuts,records,fit,new AudioContext(),reviewDisplay,reviewProgress);
     reviewSeek.max=player.end-1;

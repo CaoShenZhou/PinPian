@@ -33,6 +33,52 @@ globalThis.AudioBuffer=class AudioBuffer{
 }
 globalThis.Mediabunny=require('../.build/test-media.cjs')
 vm.runInThisContext(fs.readFileSync('Offline/export.js','utf-8'))
+async function testPipeline(send,records){
+ vm.runInThisContext(fs.readFileSync('Offline/pipeline.js','utf8'))
+ const mark=createCanvas(80,80)
+ mark.getContext('2d').fillStyle='#ff00ff'
+ mark.getContext('2d').fillRect(0,0,80,80)
+ stickerAssets.set(900,{bitmap:mark})
+ send({Op:'clear'})
+ send({Op:'add',Clips:[records.get(1).meta,records.get(2).meta]})
+ send({Op:'trim',ID:1,Start:'0',End:'0.4'})
+ const model=send({Op:'trim',ID:2,Start:'0.25',End:'0.85'})
+ pipeline=true
+ template=[{Image:900,X:.88,Y:.12,Size:16,Ease:'static'}]
+ for(const ratio of Object.keys(formats)){
+   aspect=ratio
+   const snapshot=projectTimeline(model)
+   const result=await renderBatch(snapshot,records,new AbortController().signal,()=>{})
+   assert.equal(result.outputs.length,2,JSON.stringify(result.errors))
+   assert.equal(snapshot.Clips[1].Segments[0].Offset,0)
+   await assert.rejects(combine(snapshot,records,new AbortController().signal,()=>{}),/一条源视频/)
+   if(ratio==='1:1'){
+     const one=await renderBatch({...snapshot,Clips:[snapshot.Clips[1]]},records,new AbortController().signal,()=>{})
+     assert.equal(one.outputs.length,1)
+     assert.equal(one.file.type,'video/mp4')
+     assert.equal(one.file,one.outputs[0].file)
+   }
+   const zip=Buffer.from(await result.file.arrayBuffer())
+   fs.writeFileSync('.build/batch-'+ratio.replace(':','x')+'.zip',zip)
+   let offset=0
+   for(const [i,seconds] of [.4,.6].entries()){
+     assert.equal(zip.readUInt32LE(offset),0x04034b50)
+     const size=zip.readUInt32LE(offset+18),start=offset+30+zip.readUInt16LE(offset+26)
+     assert.deepEqual(Buffer.from(await result.outputs[i].file.arrayBuffer()),zip.subarray(start,start+size))
+     const mp4=mediaInput(result.outputs[i].file)
+     const v=await mp4.getPrimaryVideoTrack()
+     assert.deepEqual([await v.getDisplayWidth(),await v.getDisplayHeight()],formats[ratio])
+     assert.ok(Math.abs(await v.computeDuration()-seconds)<.01)
+     const {canvas}=await new M.CanvasSink(v).getCanvas(.2)
+     const [r,g,b]=canvas.getContext('2d').getImageData(Math.round(canvas.width*.88),Math.round(canvas.height*.12),1,1).data
+     assert.ok(r>170 && b>170 && g<85)
+     mp4.dispose()
+     offset=start+size
+   }
+   console.log('PASS: separate files, duration, top-right stickers and ZIP',ratio)
+ }
+ pipeline=false
+}
 async function testCrop(send){
  // Red strip, blue background, yellow patch. Check the same output
  // coordinates on different cuts to catch any zoom, drift or stale pixels.
@@ -305,6 +351,7 @@ async function run(){
  console.log('Ten minute remux',measured)
  fs.writeFileSync('.build/long-go-output.mp4',new Uint8Array(await long.arrayBuffer()))
  await testCrop(send)
+ await testPipeline(send,records)
  console.log('PASS')
 }
 run().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})
