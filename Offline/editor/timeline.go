@@ -23,7 +23,13 @@ type Sticker struct {
 	Ease                            string
 }
 
+// The retained region uses fixed output pixels, independent of source dimensions.
+type Crop struct {
+	Left, Top, Right, Bottom int
+}
+
 type Segment struct {
+	Crop             *Crop `json:"Crop,omitempty"`
 	Stickers         []Sticker
 	Start, End, Rate string
 	Speed, Length    float64
@@ -53,6 +59,7 @@ type Timeline struct {
 	VideoRate, AudioRate, FPS, MaxBytes     int
 }
 type Action struct {
+	Crop             *Crop
 	Stickers         []Sticker
 	Op               string
 	ID, Index        int
@@ -189,7 +196,7 @@ func (s *Timeline) applyBatch(src Clip) {
 				s.Omitted++
 				continue
 			}
-			part := Segment{Start: p.Start, End: p.End, Rate: p.Rate, Stickers: slices.Clone(p.Stickers)}
+			part := Segment{Start: p.Start, End: p.End, Rate: p.Rate, Crop: p.Crop, Stickers: slices.Clone(p.Stickers)}
 			if dst.Duration < p.Out {
 				s.Short++
 				part.End = display(dst.Duration)
@@ -275,11 +282,23 @@ func (s *Timeline) apply(a Action) {
 			c.Segments[c.Active].End = a.End
 		case "speed":
 			c.Segments[c.Active].Rate = a.Rate
+		case "crop":
+			if a.Crop == nil {
+				c.Segments[c.Active].Crop = nil
+			} else {
+				crop := *a.Crop
+				crop.Left = max(0, min(719, crop.Left))
+				crop.Top = max(0, min(1279, crop.Top))
+				crop.Right = max(crop.Left+1, min(720, crop.Right))
+				crop.Bottom = max(crop.Top+1, min(1280, crop.Bottom))
+				c.Segments[c.Active].Crop = &crop
+			}
 		case "stickers":
 			c.Segments[c.Active].Stickers = slices.Clone(a.Stickers)
 		case "reset":
 			part := interval(0, c.Duration)
 			part.Stickers = c.Segments[c.Active].Stickers
+			part.Crop = c.Segments[c.Active].Crop
 			c.Segments[c.Active] = part
 		case "batch":
 			s.applyBatch(*c)

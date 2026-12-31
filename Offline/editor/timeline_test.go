@@ -230,3 +230,33 @@ func TestStickerEdits(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestCropFollowsSegment(t *testing.T) {
+	var s Timeline
+	s.apply(Action{Op: "add", Clips: []Clip{
+		{ID: 1, Duration: 6, Width: 1920, Height: 1080},
+		{ID: 2, Duration: 6, Width: 720, Height: 1280},
+	}})
+	want := Crop{Left: 25, Top: 100, Right: 700, Bottom: 640}
+	s.apply(Action{Op: "crop", ID: 1, Crop: &want})
+	if s.Width != 720 || s.Height != 1280 || s.Duration != 12 || s.ExportError != "" {
+		t.Fatal(s)
+	}
+	s.apply(Action{Op: "append", ID: 1})
+	s.apply(Action{Op: "earlier", ID: 1})
+	s.apply(Action{Op: "batch", ID: 1})
+	for _, clip := range s.Clips {
+		if clip.Segments[0].Crop != nil || *clip.Segments[1].Crop != want {
+			t.Fatal(clip)
+		}
+	}
+	s.apply(Action{Op: "part", ID: 1, Index: 1})
+	s.apply(Action{Op: "reset", ID: 1})
+	if *s.Clips[0].Segments[1].Crop != want {
+		t.Fatal("time reset changed crop")
+	}
+	s.apply(Action{Op: "crop", ID: 1})
+	if s.Clips[0].Segments[1].Crop != nil || *s.Clips[1].Segments[1].Crop != want {
+		t.Fatal("removing a crop changed other edits")
+	}
+}

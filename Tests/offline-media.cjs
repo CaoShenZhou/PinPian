@@ -33,6 +33,49 @@ globalThis.AudioBuffer=class AudioBuffer{
 }
 globalThis.Mediabunny=require('../.build/test-media.cjs')
 vm.runInThisContext(fs.readFileSync('Offline/export.js','utf-8'))
+async function testCrop(send){
+ // Red strip, blue background, yellow patch. Check the same output
+ // coordinates on different cuts to catch any zoom, drift or stale pixels.
+ const src=createCanvas(360,640),ctx=src.getContext('2d')
+ ctx.fillStyle='#00f';ctx.fillRect(0,0,360,640)
+ ctx.fillStyle='#ff0';ctx.fillRect(240,400,60,120)
+ ctx.fillStyle='#f00';ctx.fillRect(0,0,90,640)
+ const target=new M.BufferTarget(),output=new M.Output({format:new M.Mp4OutputFormat(),target})
+ const vs=new M.CanvasSource(src,{codec:'avc',bitrate:600000})
+ output.addVideoTrack(vs,{frameRate:30});await output.start()
+ for(let i=0;i<60;i++)await vs.add(i/30,1/30)
+ await output.finalize()
+ const file=new File([target.buffer],'colors.mp4',{type:'video/mp4'})
+ const records=new Map([[1,{file}]]),signal=new AbortController().signal
+ send({Op:'clear'})
+ send({Op:'add',Clips:[{...(await inspect(file)).meta,ID:1}]})
+ send({Op:'crop',ID:1,Crop:{Left:0,Top:0,Right:720,Bottom:640}})
+ send({Op:'append',ID:1})
+ send({Op:'crop',ID:1,Crop:{Left:360,Top:600,Right:650,Bottom:1180}})
+ const plan=send({Op:'append',ID:1})
+ const result=await combine(plan,records,signal,()=>{})
+ assert.deepEqual([result.stats.width,result.stats.height,result.stats.duration,result.stats.fps],[720,1280,6,30])
+ fs.writeFileSync('.build/crop-go-output.mp4',new Uint8Array(await result.file.arrayBuffer()))
+ const input=mediaInput(result.file),sink=new M.CanvasSink(await input.getPrimaryVideoTrack())
+ const check=(canvas,expected)=>{
+   const ctx=canvas.getContext('2d')
+   for(const [i,x,y] of [[0,.1,.2],[1,.35,.3],[2,.75,.7],[3,.58,.72],[4,.95,.8],[5,.15,.8]]){
+     const pixel=ctx.getImageData(Math.floor(canvas.width*x),Math.floor(canvas.height*y),1,1).data
+     const color=Array.from(pixel.slice(0,3),v=>Number(v>160)).join('')
+     assert.equal(color,expected[i],String(pixel))
+   }
+ }
+ for(const [index,colors] of [['100','001','000','000','000','000'],['000','000','110','001','000','000'],['100','001','110','001','001','100']].entries()){
+   check((await sink.getCanvas(index*2+.25)).canvas,colors)
+   const part=plan.Clips[0].Segments[index],source=mediaInput(file)
+   const preview=createCanvas(360,640)
+   await addVideo(await source.getPrimaryVideoTrack(),{add:()=>check(preview,colors)},part,
+     preview.getContext('2d'),signal,()=>{},'contain',59)
+   source.dispose()
+ }
+ input.dispose()
+ console.log('PASS: free crop stays in place, black outside, unchanged third cut, preview and 720x1280 export')
+}
 async function run(){
  const go=new Go()
  const {instance}=await WebAssembly.instantiate(fs.readFileSync('.build/editor.wasm'),go.importObject)
@@ -261,6 +304,7 @@ async function run(){
  assert.equal(measured.duration,600);assert.equal(measured.fps,30)
  console.log('Ten minute remux',measured)
  fs.writeFileSync('.build/long-go-output.mp4',new Uint8Array(await long.arrayBuffer()))
+ await testCrop(send)
  console.log('PASS')
 }
 run().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)})

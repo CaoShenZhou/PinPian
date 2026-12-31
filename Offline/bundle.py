@@ -20,6 +20,7 @@ for key,val in {
 '__MB_LICENSE__':html.escape(license),
 '__BUNNY__':lib,'__RUNTIME__':(go/'lib/wasm/wasm_exec.js').read_text(encoding='utf-8'),
 '__EXPORT__':(root/'export.js').read_text(encoding='utf-8'),'__EDITOR__':(root/'editor.js').read_text(encoding='utf-8'),
+'__CROP__':(root/'crop.js').read_text(encoding='utf-8'),
 '__PREVIEW__':(root/'preview.js').read_text(encoding='utf-8'),
 '__STICKERS__':(root/'stickers.js').read_text(encoding='utf-8'),
 '__LIBRARY__':(root/'library.js').read_text(encoding='utf-8'),

@@ -29,19 +29,55 @@ for(const node of dom.querySelectorAll('canvas')){
 }
 const originalCreate=dom.createElement.bind(dom)
 dom.createElement=type=>type==='canvas'?createCanvas(1,1):originalCreate(type)
-for(const id of ['stickerDialog','stickerLibrary']){
+for(const id of ['stickerDialog','stickerLibrary','cropDialog']){
  get(id).showModal=()=>{get(id).open=true}
  get(id).close=()=>{get(id).open=false}
 }
 const support=fs.readFileSync('Offline/export.js','utf8').split('function mediaInput')[0]+
  '\nfunction previewCuts({Clips}){return Clips[0].Segments}'+
  '\nclass CutPreview{constructor(c,f,fit,a,d,report){this.end=Math.round(c[0].Length*30);this.report=report}seek(frame,playing){this.report(frame,playing,"")}close(){}}\n'
-const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position,pasteSticker})')
+const code=vm.runInThisContext(support+src+'\n'+fs.readFileSync('Offline/crop.js','utf8')+'\n'+fs.readFileSync('Offline/stickers.js','utf8')+'\n'+fs.readFileSync('Offline/library.js','utf8')+'\n;({ready,loadFiles,getState:()=>state,position,pasteSticker})')
 async function test(){
  assert.ok(await code.ready)
  await code.loadFiles(['a','b'].map(x=>new File(['sample'],x+'.mp4',{type:'video/mp4'})))
  if (get('box').open) console.log(get('title').textContent,get('msg').textContent)
  assert.equal(get('list').children.length,2)
+ const picture=createCanvas(720,1280)
+ globalThis.mediaInput=()=>({dispose(){},getPrimaryVideoTrack:async()=>({getFirstTimestamp:async()=>0})})
+ Mediabunny.CanvasSink=class{async getCanvas(){return {canvas:picture}}}
+ await get('editCrop').onclick()
+ assert.equal(get('cropSave').disabled,false)
+ assert.equal(dom.querySelectorAll('#cropBox [data-edge]').length,8)
+ const box=get('cropBox')
+ box.setPointerCapture=()=>{}
+ get('cropSource').getBoundingClientRect=()=>({width:360,height:640})
+ function dragCrop(edge,dx,dy){
+   box.onpointerdown({target:edge?box.querySelector('[data-edge="'+edge+'"]'):box,
+     pointerId:1,clientX:0,clientY:0,button:0,preventDefault(){}})
+   box.onpointermove({pointerId:1,clientX:dx,clientY:dy})
+   box.onlostpointercapture()
+ }
+ dragCrop('s',0,-320)
+ assert.equal(box.style.height,'50%')
+ assert.equal(box.style.width,'100%')
+ dragCrop('nw',35,50)
+ dragCrop('e',-70,0)
+ dragCrop('',-10,25)
+ box.onkeydown({key:'ArrowRight',shiftKey:true,preventDefault(){}})
+ get('cropSave').click()
+ const savedCrop=code.getState().Clips[0].Segments[0].Crop
+ assert.deepEqual(savedCrop,{Left:60,Top:150,Right:570,Bottom:690})
+ assert.match(media.style.clipPath,/inset/)
+ await get('editCrop').onclick()
+ get('cropReset').click()
+ assert.equal(box.style.width,'100%')
+ get('cropCancel').click()
+ assert.deepEqual(code.getState().Clips[0].Segments[0].Crop,savedCrop)
+ await get('editCrop').onclick()
+ get('cropRemove').click()
+ assert.equal(code.getState().Clips[0].Segments[0].Crop,undefined)
+ assert.ok(!media.style.clipPath)
+ console.log('PASS: free crop handles, movement, keyboard, reset, cancel and remove')
  const field=(key,i=code.getState().Clips.find(c=>c.ID===code.getState().Selected).Active)=>get('segments').children[i].querySelector('.'+key)
  const enter=input=>input.onkeydown({key:'Enter',preventDefault(){}})
  function edit(a,b){

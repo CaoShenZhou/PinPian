@@ -76,11 +76,11 @@ for(const [attr,id] of [['data-dir','dir'],['data-file','files']]){
   document.querySelectorAll('['+attr+']').forEach(b=>b.onclick=()=>el(id).click());
   el(id).onchange=e=>{loadFiles(Array.from(e.target.files));e.target.value=''}
 }
-window.ondragover=e=>{e.preventDefault();if(!controller&&!box.open&&!el('review').open&&!el('stickerDialog').open)el('drop').hidden=false};
+window.ondragover=e=>{e.preventDefault();if(!controller&&!box.open&&!el('review').open&&!el('cropDialog').open&&!el('stickerDialog').open)el('drop').hidden=false};
 window.ondragleave=e=>{if(!e.relatedTarget)el('drop').hidden=true};
 window.ondrop=e=>{
   e.preventDefault();el('drop').hidden=true;
-  if(controller||box.open||el('review').open||el('stickerDialog').open)return;
+  if(controller||box.open||el('review').open||el('cropDialog').open||el('stickerDialog').open)return;
   const dt=e.dataTransfer,roots=Array.from(dt.items||[],i=>i.webkitGetAsEntry?.()).filter(Boolean);
   loadFiles(roots.length?[]:Array.from(dt.files),roots)
 };
@@ -237,6 +237,10 @@ function update(){
   el('kept').textContent=p.Error?'':p.Speed+'× · '+fixed(p.Length)+' 秒';
   el('editStickers').disabled=!!p.Error||Math.round(p.Length*state.FPS)<1;
   el('editStickers').textContent=p.Stickers?.length?'贴纸 · '+p.Stickers.length:'＋ 贴纸';
+  el('editCrop').disabled=!!p.Error;
+  el('editCrop').textContent=p.Crop?'已裁剪':'裁剪画面';
+  el('editCrop').classList.toggle('applied',!!p.Crop);
+  showClipCrop(p);
   showClipStickers();
   el('play').disabled=!!p.Error;el('batch').disabled=n<2||!!c.Invalid;el('merge').disabled=!!state.ExportError;
   el('preview').disabled=!!state.Invalid||state.Clips.some(x=>x.Segments.some(s=>
@@ -267,7 +271,7 @@ function trim(){
 el('batch').onclick=()=>{
   pausePreview();
   const c=current();
-  if(!confirm('将当前视频的 '+c.Segments.length+' 个片段的时间、倍速和贴纸按顺序应用到其他视频？将替换原设置。超过片尾的部分会截短，起点已越界的片段会跳过。若全部越界，则保留原设置。'))return;
+  if(!confirm('将当前视频的 '+c.Segments.length+' 个片段的时间、倍速、裁剪和贴纸按顺序应用到其他视频？将替换原设置。超过片尾的部分会截短，起点已越界的片段会跳过。若全部越界，则保留原设置。'))return;
   dispatch('batch');render();
   if(state.Short||state.Omitted)notify('已应用到 '+(state.Clips.length-state.Skipped)+' 个视频',state.Short+' 段截到片尾，'+state.Omitted+' 段已跳过。'+state.Skipped+' 个视频保留原设置。')
 };
@@ -334,9 +338,9 @@ el('playParts').onclick=()=>{
   if(continuous){pausePreview();return}
   editPart('part',0);setContinuous(true);resumePreview()
 };
-video.onclick=el('play').onclick=play;
-window.onkeydown=e=>{if(!el('review').open&&!el('stickerDialog').open&&e.code==='Space'&&state?.Selected&&!box.open&&!el('help').open&&!['INPUT','SELECT','BUTTON'].includes(e.target.tagName)){e.preventDefault();play()}};
-el('fit').onchange=()=>video.classList.toggle('crop',el('fit').value==='cover');
+el('videoFrame').onclick=el('play').onclick=play;
+window.onkeydown=e=>{if(!el('review').open&&!el('cropDialog').open&&!el('stickerDialog').open&&e.code==='Space'&&state?.Selected&&!box.open&&!el('help').open&&!['INPUT','SELECT','BUTTON'].includes(e.target.tagName)){e.preventDefault();play()}};
+el('fit').onchange=()=>showClipCrop(activePart());
 el('merge').onclick=async()=>{
   if(controller||!state||state.ExportError)return;
   pausePreview();

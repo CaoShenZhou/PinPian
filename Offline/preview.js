@@ -172,6 +172,7 @@ function reviewProgress(frame,playing,message){
   if(reviewIndex>=cuts.length||cuts[reviewIndex].first>frame)reviewIndex=0;
   while(reviewIndex+1<cuts.length&&cuts[reviewIndex+1].first<=frame)reviewIndex++;
   const cut=cuts[reviewIndex];
+  el('reviewFit').textContent='9:16 · '+(cut.part.Crop?'已裁剪':player.fit==='cover'?'居中裁切铺满':'保留全画面');
   const label=(reviewIndex+1)+' / '+cuts.length+'　'+cut.name+' · 第 '+cut.number+' 段 · '+cut.part.Speed+'×';
   const source=el('reviewSource');
   if(source.textContent!==label)source.title=source.textContent=label;
@@ -203,7 +204,6 @@ el('preview').onclick=()=>{
   const cuts=previewCuts(state),fit=el('fit').value==='cover'?'cover':'contain';
   try{
     player=new CutPreview(cuts,records,fit,new AudioContext(),reviewDisplay,reviewProgress);
-    el('reviewFit').textContent='9:16 · '+(fit==='cover'?'居中裁切铺满':'保留全画面');
     reviewSeek.max=player.end-1;
     const marks=el('reviewMarks');marks.replaceChildren();
     for(const cut of cuts.slice(1)){

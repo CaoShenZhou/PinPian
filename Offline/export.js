@@ -68,6 +68,16 @@ function paintStickers(ctx,stickers,time,length){
     ctx.restore()
   }
 }
+// Fit the video to the canvas first. Copy only the selected pixels at
+// their original positions, leaving the rest black underneath stickers.
+function paintVideo(ctx,frame,crop){
+  const {width,height}=ctx.canvas;
+  if(!crop){ctx.drawImage(frame,0,0,width,height);return}
+  const x=Math.round(crop.Left*width/720),y=Math.round(crop.Top*height/1280);
+  const w=Math.round(crop.Right*width/720)-x,h=Math.round(crop.Bottom*height/1280)-y;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
+  if(w&&h)ctx.drawImage(frame,x,y,w,h,x,y,w,h)
+}
 function mediaInput(file) {
   return new M.Input({source:new M.BlobSource(file),formats:M.ALL_FORMATS});
 }
@@ -221,8 +231,7 @@ async function addVideo(track,source,clip,ctx,signal,report,fit,skip=0) {
   for await(const frame of sink.canvasesAtTimestamps(times())){
     assertActive(signal);
     if(!frame)throw Error('该片段没有可用画面');
-    ctx.clearRect(0,0,width,height);
-    ctx.drawImage(frame.canvas,0,0,width,height);
+    paintVideo(ctx,frame.canvas,clip.Crop);
     if(clip.Stickers?.length)paintStickers(ctx,clip.Stickers,i/FPS,clip.Length);
     await source.add((frame0+i)/FPS,1/FPS,{keyFrame:i%60===0});
     i++;
